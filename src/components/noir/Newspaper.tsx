@@ -16,6 +16,7 @@ export interface PaperFacts {
   price: string
   question: string
   photo: string
+  completed?: boolean
 }
 
 function Page({ page, facts, paper }: { page: NewsPage; facts: PaperFacts; paper: EventPaper }) {
@@ -89,10 +90,12 @@ function Page({ page, facts, paper }: { page: NewsPage; facts: PaperFacts; paper
                   <span className="np-scissors" aria-hidden="true">
                     ✂
                   </span>
-                  <p>Билет на вечер</p>
-                  <a href="#register" onClick={(e) => e.stopPropagation()}>
-                    Приобрести билет — {facts.price}
-                  </a>
+                  {facts.completed ? <p>Мероприятие уже проведено</p> : <>
+                    <p>Билет на вечер</p>
+                    <a href="#register" onClick={(e) => e.stopPropagation()}>
+                      Приобрести билет — {facts.price}
+                    </a>
+                  </>}
                 </div>
               </>
             )}

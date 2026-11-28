@@ -174,7 +174,9 @@ export function NoirHero({ event, story, onBuy, share, views }: NoirHeroProps) {
 
             <Rise delay={2.95} className="mt-8">
               <div className="flex flex-wrap items-center gap-3">
-                {event.registrationLink && !event.collectTicketLead ? <a
+                {event.status === 'completed' ? (
+                  <span className="inline-flex rounded-full border border-gold/40 bg-gold/10 px-6 py-3 text-sm font-semibold text-ink">Мероприятие уже проведено</span>
+                ) : event.registrationLink && !event.collectTicketLead ? <a
                   href={event.registrationLink}
                   target="_blank"
                   rel="noreferrer"
@@ -372,6 +374,7 @@ export function NoirNewspaper({ story, event }: { story: EventStory; event: Even
     price: eventPriceText(event),
     question: story.question,
     photo: story.heroImage,
+    completed: event.status === 'completed',
   }
   return (
     <section id="news" className="scroll-mt-24">

@@ -4,8 +4,8 @@ set -euo pipefail
 umask 077
 exec </dev/null
 
-if [[ $# != 1 || ! $1 =~ ^[a-f0-9]{7,40}$ ]]; then
-  printf 'Укажите версию: bash publish-ambassador-photos.sh COMMIT\n' >&2
+if [[ $# -lt 1 || $# -gt 2 || ! $1 =~ ^[a-f0-9]{7,40}$ || ${2:-} != '' && ${2:-} != '--complete-jazz' ]]; then
+  printf 'Укажите версию: bash publish-ambassador-photos.sh COMMIT [--complete-jazz]\n' >&2
   exit 2
 fi
 portrait_checkout=${PORTRAIT_SITE_CHECKOUT:-/var/www/legalcareerist}
@@ -57,5 +57,10 @@ npm ci --no-audit --no-fund
 portrait_phase=build
 npm run build
 portrait_phase=publish
-node scripts/publish-community-page.mjs --commit "$portrait_ref"
-printf 'AMBASSADOR_PHOTOS_PUBLISHED: https://legalcareerist.ru/community?release=%s#ambassadors\n' "${portrait_ref:0:8}"
+if [[ ${2:-} == '--complete-jazz' ]]; then
+  node scripts/publish-community-page.mjs --commit "$portrait_ref" --complete-event dzhazovyy-vecher-dlya-yuristov-2
+  printf 'LEGAL_NIGHT_COMPLETED: https://legalcareerist.ru/events/dzhazovyy-vecher-dlya-yuristov-2?release=%s\n' "${portrait_ref:0:8}"
+else
+  node scripts/publish-community-page.mjs --commit "$portrait_ref"
+  printf 'AMBASSADOR_PHOTOS_PUBLISHED: https://legalcareerist.ru/community?release=%s#ambassadors\n' "${portrait_ref:0:8}"
+fi

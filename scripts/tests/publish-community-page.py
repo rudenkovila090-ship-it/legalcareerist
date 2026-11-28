@@ -35,6 +35,11 @@ globalThis.fetch=async(input,options={})=>{
  const u=new URL(input),route=u.pathname,html=fs.readFileSync(path.join(live,'index.html'),'utf8'),updated=!html.includes('/assets/old.js');
  fs.appendFileSync(path.join(root,'requests.jsonl'),JSON.stringify({route,method:options.method||'GET'})+'\\n');
  if(route==='/api/health')return Response.json({ok:true});
+ if(route==='/api/event/dzhazovyy-vecher-dlya-yuristov-2/promo'){
+  if(fs.existsSync(path.join(root,'fail-event-close')))return Response.json({ok:true});
+  const rows=JSON.parse(fs.readFileSync(path.join(root,'complete-checkout/server/data/event-catalog.json'),'utf8'));
+  return rows.find(e=>e.slug==='dzhazovyy-vecher-dlya-yuristov-2')?.status==='completed'?Response.json({ok:false,error:'not_for_sale'},{status:400}):Response.json({ok:true});
+ }
  if(route==='/api/community/promo'&&options.method==='POST'){
   if(updated&&fs.existsSync(path.join(root,'fail-quote')))return Response.json({ok:false,error:'synthetic_failure'},{status:503});
   const {tariffId,promoCode}=JSON.parse(options.body),plans={'1m':[690,1,'2854597'],'3m':[1770,3,'3005286'],'6m':[3180,6,'3005289']},[amount,months,subscriptionId]=promoCode?[350,1,'2611878']:plans[tariffId];
@@ -234,3 +239,29 @@ globalThis.fetch=async(input,options={})=>{
     assert len(list((root/'backups').iterdir()))==before_backups and (root/'requests.jsonl').read_bytes()==before_requests
     assert (live/'index.html').read_text()==oldhtml
     print('PASS: conflicting live vacancy rejected before HTTP requests, backup creation or writes')
+
+    complete_checkout=root/'complete-checkout'
+    complete_catalog=complete_checkout/'server/data/event-catalog.json'
+    complete_catalog.parent.mkdir(parents=True)
+    complete_before=json.dumps([{'slug':'dzhazovyy-vecher-dlya-yuristov-2','title':'Live Jazz','status':'open','price':4990,'serverOnly':'PRESERVE','tariffs':[{'id':'light','price':4990}]},{'slug':'another-event','status':'open','price':9990}]).encode()
+    complete_catalog.write_bytes(complete_before);complete_catalog.chmod(0o640)
+    complete_args=['--complete-event','dzhazovyy-vecher-dlya-yuristov-2','--server-checkout',str(complete_checkout)]
+    reset();completed=invoke(*complete_args)
+    assert completed.returncode==0,completed.stdout+completed.stderr
+    assert 'EVENT_COMPLETED:' in completed.stdout
+    expected=json.loads(complete_before);expected[0]['status']='completed'
+    assert json.loads(complete_catalog.read_text())==expected
+    assert complete_catalog.stat().st_mode&0o777==0o640
+    count=len(list((root/'backups').iterdir()));completed_bytes=complete_catalog.read_bytes()
+    repeat=invoke(*complete_args)
+    assert repeat.returncode==0 and 'EVENT_COMPLETED:' in repeat.stdout,repeat.stdout+repeat.stderr
+    assert complete_catalog.read_bytes()==completed_bytes and len(list((root/'backups').iterdir()))==count
+    check_private()
+    print('PASS: completed event changes only its live status, preserves prices/other rows/private data; verified API refusal and idempotent repeat')
+    for flag in ['fail-event-close','fail-chunks']:
+        reset();complete_catalog.write_bytes(complete_before)
+        (root/flag).touch();failed=invoke(*complete_args)
+        assert failed.returncode==1,failed.stdout+failed.stderr
+        assert complete_catalog.read_bytes()==complete_before and (live/'index.html').read_text()==oldhtml
+        check_private();(root/flag).unlink()
+        print('PASS: '+flag+' restores both public site and exact live catalog bytes')

@@ -172,7 +172,7 @@ export const events: EventItem[] = [
     collectTicketLead: true,
     registrationLink: 'https://payform.ru/obcMOZJ/',
     registrationNote: 'Билет стоит 3 990 ₽. Оплата проходит на защищенной странице Prodamus.',
-    status: 'open',
+    status: 'completed',
     specialization: [],
     industry: [],
     audienceLevel: [],

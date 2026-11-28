@@ -59,4 +59,10 @@ export async function runEventTickets({root,request,hook,check,wait,pathToFileUR
   check('conflicting event references cannot credit a different buyer',()=>{assert.equal(leads.getEventLead(5).status,'registered');assert.equal(leads.getEventLead(6).status,'registered');assert.equal(mail(5).length,0)})
   r=await request('/api/health')
   check('the running API exposes the installed ticket delivery version',()=>assert.equal(r.body.eventTicketDelivery,1))
+  fs.writeFileSync(path.join(root,'data/event-catalog.json'),JSON.stringify([{...event,status:'completed'}]))
+  const before=leads.listEventLeads().length
+  r=await request('/api/event/'+event.slug+'/checkout',{tariffId:'light',name:'Synthetic Closed',email:'closed@example.invalid',phone:'+79000000000',consent:{policy:true,processing:true}})
+  check('completed event catalog immediately blocks new ticket checkout without creating registrations',()=>{assert.equal(r.status,400);assert.equal(r.body.error,'not_for_sale');assert.equal(leads.listEventLeads().length,before)})
+  r=await request('/api/ticket/receipt?token='+first.token)
+  check('completion keeps previously paid tickets and receipts available',()=>{assert.equal(r.status,200);assert.equal(r.body.paid,true);assert.equal(r.body.hasTicket,true);assert.equal(leads.getEventLead(1).amount,3990)})
 }

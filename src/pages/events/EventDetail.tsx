@@ -290,7 +290,7 @@ export default function EventDetail() {
   async function handleRegister(e: FormEvent) {
     e.preventDefault()
     const consent = consentOf(e)
-    if (!event || paying) return
+    if (!event || event.status !== 'open' || paying) return
     if (!form.fio.trim() || (!form.phone.trim() && !form.email.trim())) return
     // Платный билет: сервер заводит регистрацию «ждёт оплаты» и отдаёт ссылку Prodamus;
     // оплату фиксирует вебхук (статус «Оплатил», письмо участнику, уведомление админу).
@@ -444,7 +444,9 @@ export default function EventDetail() {
           )}
 
           <div className="mt-8 flex flex-wrap items-center gap-3">
-            {event.registrationLink && !event.collectTicketLead ? (
+            {event.status === 'completed' ? (
+              <span className="rounded-full border border-white/40 bg-white/10 px-6 py-3 text-sm font-semibold">Мероприятие уже проведено</span>
+            ) : event.registrationLink && !event.collectTicketLead ? (
               <a
                 href={event.registrationLink}
                 target="_blank"
@@ -760,7 +762,7 @@ export default function EventDetail() {
                 </div>
               ) : (
                 <div className="rounded-lg bg-ink/[0.04] p-3 text-sm text-ink/60">
-                  Мероприятие завершено. Запись — в разделе «Полезные материалы».
+                  {story ? 'Мероприятие уже проведено' : 'Мероприятие завершено. Запись — в разделе «Полезные материалы».'}
                 </div>
               )
             ) : event.externalRegistration ? (
