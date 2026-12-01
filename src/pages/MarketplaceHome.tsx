@@ -197,7 +197,7 @@ export default function MarketplaceHome() {
             <CollapsibleCheckboxFilter label="Категория" options={categoryOptions} selected={category} onToggle={toggleCategory} />
             <CollapsibleCheckboxFilter label="Направление" options={MARKETPLACE_DIRECTIONS} selected={directions} onToggle={toggleDirection} />
 
-            <div className="rounded-2xl border border-ink/10 p-5">
+            <div data-frame className="rounded-frame border border-ink/10 p-5">
               <div className="mb-3 text-sm font-semibold uppercase tracking-wide text-ink/50">Цена</div>
               <div className="grid grid-cols-2 gap-2">
                 <input aria-label="Цена от"

@@ -1,0 +1,90 @@
+/* Nested rectangles: R_outer = R_inner + inset + border, independently per corner/axis.
+   Padding utilities keep their original layout and also expose their insets here. */
+@theme {
+  --radius-control: 0.5rem;
+  --radius-panel: 0.75rem;
+}
+
+@property --frame-inner-radius { syntax: "<length-percentage>"; inherits: false; initial-value: 8px; }
+@property --frame-border { syntax: "<length-percentage>"; inherits: false; initial-value: 0px; }
+@property --frame-pad-top { syntax: "<length-percentage>"; inherits: false; initial-value: 0px; }
+@property --frame-pad-right { syntax: "<length-percentage>"; inherits: false; initial-value: 0px; }
+@property --frame-pad-bottom { syntax: "<length-percentage>"; inherits: false; initial-value: 0px; }
+@property --frame-pad-left { syntax: "<length-percentage>"; inherits: false; initial-value: 0px; }
+
+:root { --cabinet-surface-radius: calc(var(--radius-control) + 0.75rem); }
+@media (min-width: 640px) {
+  :root { --cabinet-surface-radius: calc(var(--radius-control) + 1rem); }
+}
+
+@layer components {
+  [data-frame] {
+    --frame-inner-radius: var(--radius-control);
+    --frame-tlx: calc(var(--frame-inner-radius) + var(--frame-pad-left) + var(--frame-border));
+    --frame-trx: calc(var(--frame-inner-radius) + var(--frame-pad-right) + var(--frame-border));
+    --frame-blx: var(--frame-tlx);
+    --frame-brx: var(--frame-trx);
+    --frame-ty: calc(var(--frame-inner-radius) + var(--frame-pad-top) + var(--frame-border));
+    --frame-by: calc(var(--frame-inner-radius) + var(--frame-pad-bottom) + var(--frame-border));
+    --frame-radius: var(--frame-tlx) var(--frame-trx) var(--frame-brx) var(--frame-blx) / var(--frame-ty) var(--frame-ty) var(--frame-by) var(--frame-by);
+  }
+  [data-frame]:is(.glass, .glass-dark, .border) { --frame-border: 1px; }
+  [data-frame].border-2:not(.glass):not(.glass-dark) { --frame-border: 2px; }
+  [data-frame].border-0:not(.glass):not(.glass-dark) { --frame-border: 0px; }
+}
+
+@utility rounded-frame { border-radius: var(--frame-radius); }
+@utility rounded-t-frame {
+  border-top-left-radius: var(--frame-tlx) var(--frame-ty);
+  border-top-right-radius: var(--frame-trx) var(--frame-ty);
+}
+@utility frame-inner-panel { --frame-inner-radius: var(--radius-panel); }
+@utility frame-inner-form { --frame-inner-radius: calc(var(--radius-control) + 1rem + 1px); }
+@utility frame-inner-surface { --frame-inner-radius: var(--cabinet-surface-radius); }
+
+@utility p-* {
+  --frame-pad-top: calc(--value(number) * var(--spacing));
+  --frame-pad-top: --value([*]);
+  --frame-pad-right: calc(--value(number) * var(--spacing));
+  --frame-pad-right: --value([*]);
+  --frame-pad-bottom: calc(--value(number) * var(--spacing));
+  --frame-pad-bottom: --value([*]);
+  --frame-pad-left: calc(--value(number) * var(--spacing));
+  --frame-pad-left: --value([*]);
+}
+@utility px-* {
+  --frame-pad-right: calc(--value(number) * var(--spacing));
+  --frame-pad-right: --value([*]);
+  --frame-pad-left: calc(--value(number) * var(--spacing));
+  --frame-pad-left: --value([*]);
+}
+@utility py-* {
+  --frame-pad-top: calc(--value(number) * var(--spacing));
+  --frame-pad-top: --value([*]);
+  --frame-pad-bottom: calc(--value(number) * var(--spacing));
+  --frame-pad-bottom: --value([*]);
+}
+@utility pt-* {
+  --frame-pad-top: calc(--value(number) * var(--spacing));
+  --frame-pad-top: --value([*]);
+}
+@utility pr-* {
+  --frame-pad-right: calc(--value(number) * var(--spacing));
+  --frame-pad-right: --value([*]);
+}
+@utility pb-* {
+  --frame-pad-bottom: calc(--value(number) * var(--spacing));
+  --frame-pad-bottom: --value([*]);
+}
+@utility pl-* {
+  --frame-pad-left: calc(--value(number) * var(--spacing));
+  --frame-pad-left: --value([*]);
+}
+
+/* Keep native checkboxes, radios, sliders and deliberate pill/flush controls intact. */
+:where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="hidden"]):not([type="file"]):not(.rounded-full):not(.rounded-none), textarea:not(.rounded-none), select:not(.rounded-full):not(.rounded-none)) {
+  border-radius: var(--radius-control);
+}
+:where(button:is(.rounded-md, .rounded-lg, .rounded-xl, .rounded-2xl):not([data-frame]):not(.rounded-full)) {
+  border-radius: var(--radius-control);
+}

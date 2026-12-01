@@ -206,7 +206,7 @@ function blocksOf(lines: string[], ctx: Ctx): ReactNode[] {
         } else {
           const style = CALLOUTS[kind]
           blocks.push(
-            <aside key={key} className={`my-5 flex gap-3 rounded-xl border p-3.5 sm:p-4 ${style.box}`}>
+            <aside data-frame key={key} className={`my-5 flex gap-3 rounded-frame border p-3.5 sm:p-4 ${style.box}`}>
               <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg ${style.tile}`}><KbIcon name={style.icon} className="h-4 w-4" /></span>
               <div className="min-w-0 flex-1 text-[0.95rem]">
                 <div className="font-semibold leading-7 text-ink">{cm[2] || style.label}</div>

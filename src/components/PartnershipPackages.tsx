@@ -9,7 +9,7 @@ export default function PartnershipPackages({ selected, onSelect }: { selected: 
       {partnershipPackages.map((p) => {
         const active = selected === p.id
         return (
-          <article key={p.id} className={`glass flex flex-col rounded-xl p-6 ${active ? 'ring-2 ring-ink/40' : ''}`}>
+          <article data-frame key={p.id} className={`glass flex flex-col rounded-frame p-6 ${active ? 'ring-2 ring-ink/40' : ''}`}>
             <div className="flex items-start justify-between gap-3">
               <h3 className="text-lg font-semibold leading-snug">{p.title}</h3>
               <span className="shrink-0 rounded-full bg-ink px-3 py-1 text-sm font-semibold text-white">{money.format(p.price)} ₽</span>

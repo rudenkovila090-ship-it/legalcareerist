@@ -413,7 +413,7 @@ export default function CommunityHome() {
                 ))}
               </div>
             </div>
-            <aside data-city-panel hidden={!activeCity} aria-label="Университеты резидентов" aria-live="polite" className="community-city-panel min-h-44 rounded-2xl border border-accent/20 bg-accent/[0.04] p-6 lg:min-h-72">
+            <aside data-frame data-city-panel hidden={!activeCity} aria-label="Университеты резидентов" aria-live="polite" className="community-city-panel min-h-44 rounded-frame border border-accent/20 bg-accent/[0.04] p-6 lg:min-h-72">
               {cities.map((city) => (
                 <div key={city.id} id={`city-panel-${city.id}`} hidden={activeCity !== city.id}>
                   <h3 className="text-lg font-semibold">{city.name}</h3>
@@ -506,7 +506,7 @@ export default function CommunityHome() {
                   return (
                     <article
                       key={t.id}
-                      className={`community-tariff ${selected ? 'is-selected' : ''}`}
+                      data-frame className={`community-tariff ${selected ? 'is-selected' : ''}`}
                     >
                       <button type="button" className="community-tariff-select" aria-pressed={selected} aria-label={`Выбрать подписку на ${t.period}`} onClick={() => setTariffId(t.id)}>
                       <span
@@ -558,7 +558,7 @@ export default function CommunityHome() {
                 first?.focus()
               }
             }}
-            className="community-payment-dialog"
+            data-frame data-frame-inset=".community-payment-content" className="community-payment-dialog"
             onClick={(e) => {
               if (e.target !== e.currentTarget) return
               const rect = e.currentTarget.getBoundingClientRect()

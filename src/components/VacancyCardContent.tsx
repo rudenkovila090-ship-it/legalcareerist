@@ -3,7 +3,7 @@ import { INDUSTRIES, SPECIALIZATIONS } from '../types'
 import { IndustryTag, SpecTag } from './Tag'
 import { salaryLabel } from '../lib/vacancySalary'
 
-export const vacancyCardClass = 'glass group block h-full min-w-0 rounded-xl p-3.5 text-left transition-colors hover:border-ink/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink/50'
+export const vacancyCardClass = 'glass group block h-full min-w-0 rounded-frame p-3.5 text-left transition-colors hover:border-ink/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink/50'
 
 /** Одинаковые строки для каталога и вкладки соискателя; полная информация — внутри вакансии. */
 export default function VacancyCardContent({ vacancy: v }: { vacancy: Vacancy }) {

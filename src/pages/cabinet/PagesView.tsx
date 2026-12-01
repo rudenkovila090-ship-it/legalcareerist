@@ -10,7 +10,7 @@ const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-
 /** Раздел, который ещё не сделан: коротко, что это и что в нём будет. */
 function Preview({ section }: { section: CabinetSection }) {
   return (
-    <div className="glass rounded-2xl p-5">
+    <div data-frame className="glass rounded-frame p-5">
       <div className="flex flex-wrap items-center gap-2">
         <Chip tone="warn">В разработке</Chip>
       </div>
@@ -40,7 +40,7 @@ const COMPACT_GROUPS = new Set(['vacancies', 'career'])
 /** Раздел, который ещё не сделан: компактная карточка в сетке. */
 function CareerCard({ section }: { section: CabinetSection }) {
   return (
-    <section id={`s-${section.id}`} className="glass flex min-w-0 scroll-mt-24 flex-col gap-2 rounded-2xl p-4">
+    <section data-frame id={`s-${section.id}`} className="glass flex min-w-0 scroll-mt-24 flex-col gap-2 rounded-frame p-4">
       <h3 className="flex items-center gap-2.5 text-base font-semibold">
         <IconBubble tone="soft">{section.icon}</IconBubble>
         <span className="min-w-0">{section.title}</span>
@@ -93,7 +93,7 @@ function Locked({ titles, user }: { titles: string[]; user: CabinetUser }) {
   const ended = user.resident.status === 'ended'
   return (
     <section id="s-locked" className="scroll-mt-24">
-      <div className="glass rounded-2xl p-6">
+      <div data-frame className="glass rounded-frame p-6">
         <div className="flex items-center gap-3">
           <IconBubble>{icon.lock}</IconBubble>
           <h2 className="text-lg font-semibold">Для резидентов сообщества</h2>

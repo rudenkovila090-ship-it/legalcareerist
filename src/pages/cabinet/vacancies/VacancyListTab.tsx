@@ -69,7 +69,7 @@ export default function VacancyListTab({ ctx }: { ctx: BodyContext }) {
     <div className="space-y-3">
       {/* Уровень 1: что требует внимания */}
       {attention && (
-        <div className="flex flex-wrap items-center gap-3 rounded-2xl bg-amber-100/80 p-2.5 pl-3 sm:p-3">
+        <div data-frame className="flex flex-wrap items-center gap-3 rounded-frame bg-amber-100/80 p-2.5 pl-3 sm:p-3">
           <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${accent} [&>svg]:h-4 [&>svg]:w-4`}>{icon.bell}</span>
           <div className="min-w-0 flex-1">
             <div className="text-sm font-semibold">Есть новое</div>

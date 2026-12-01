@@ -12,7 +12,7 @@ export default function CookieBanner() {
   if (choice !== null && !reopened) return null
   return (
     <div role="dialog" aria-label="Файлы cookie" className="fixed inset-x-0 bottom-0 z-40 p-3 sm:p-4">
-      <div className="mx-auto flex max-w-3xl flex-col gap-4 rounded-2xl border border-ink/10 bg-white p-4 text-ink shadow-xl sm:flex-row sm:items-center sm:p-5">
+      <div data-frame className="mx-auto flex max-w-3xl flex-col gap-4 rounded-frame border border-ink/10 bg-white p-4 text-ink shadow-xl sm:flex-row sm:items-center sm:p-5">
         <p className="min-w-0 flex-1 text-sm leading-relaxed text-ink/80">
           Мы используем cookie Яндекс Метрики, чтобы понимать, какие страницы сайта нужны посетителям. Без вашего согласия они не устанавливаются.{' '}
           <Link to="/legal/privacy" className="underline hover:text-ink">Политика обработки персональных данных</Link>

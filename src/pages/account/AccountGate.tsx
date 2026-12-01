@@ -66,7 +66,7 @@ export default function AccountGate() {
       />
 
       <div className="container-page grid gap-5 py-12 sm:grid-cols-2 lg:grid-cols-3">
-        <button type="button" onClick={() => enter('employer')} className="glass relative block rounded-2xl p-6 text-left">
+        <button data-frame type="button" onClick={() => enter('employer')} className="glass relative block rounded-frame p-6 text-left">
           {role === 'employer' && (
             <span className="absolute right-5 top-5 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">Текущий кабинет</span>
           )}
@@ -82,7 +82,7 @@ export default function AccountGate() {
           </span>
         </button>
 
-        <button type="button" onClick={() => enter('candidate')} className="glass relative block rounded-2xl p-6 text-left">
+        <button data-frame type="button" onClick={() => enter('candidate')} className="glass relative block rounded-frame p-6 text-left">
           {role === 'candidate' && (
             <span className="absolute right-5 top-5 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">Текущий кабинет</span>
           )}
@@ -98,7 +98,7 @@ export default function AccountGate() {
           </span>
         </button>
 
-        <button type="button" onClick={() => enter('moderator')} className="glass relative block rounded-2xl p-6 text-left">
+        <button data-frame type="button" onClick={() => enter('moderator')} className="glass relative block rounded-frame p-6 text-left">
           {role === 'moderator' && (
             <span className="absolute right-5 top-5 rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">Текущий кабинет</span>
           )}

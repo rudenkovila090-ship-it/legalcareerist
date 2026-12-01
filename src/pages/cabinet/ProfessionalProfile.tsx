@@ -9,7 +9,7 @@ export default function ProfessionalProfile({ ctx, initial }: { ctx: BodyContext
   const partOf = (value?: string) => value === 'expectations' || value === 'privacy' || value === 'documents' ? value : 'practices'
   const [part, setPart] = useState(partOf(initial))
   return <div className="space-y-4">
-    <div className="rounded-2xl bg-white p-4">
+    <div data-frame className="rounded-frame bg-white p-4">
       <h2 className="text-base font-semibold">Профессиональный профиль</h2>
       <p className="mt-1 text-sm text-ink/60">Заполните один раз: опыт, практики и ожидания используются в вакансиях и построении карьеры.</p>
       <p className="mt-2 text-xs text-ink/55">Имя и контакты — в <Link to="/cabinet/profile" className="font-medium underline underline-offset-2">личном профиле</Link>. Резюме — в <Link to="/cabinet/cv" className="font-medium underline underline-offset-2">документах и CV</Link>.</p>

@@ -18,7 +18,7 @@ function TemplateCard({ t }: { t: TemplateItem }) {
     setFailed(!ok)
   }
   return (
-    <li className="flex min-w-0 flex-col gap-2 rounded-xl bg-ink/[0.03] p-3">
+    <li data-frame className="flex min-w-0 flex-col gap-2 rounded-frame bg-ink/[0.03] p-3">
       <div className="flex items-start gap-2.5">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-ink text-white [&>svg]:h-4 [&>svg]:w-4">{icon.doc}</span>
         <div className="min-w-0 flex-1">
@@ -61,7 +61,7 @@ export default function TemplatesTab() {
   if (!items.length) {
     return (
       <div className="space-y-2">
-        <section className="relative overflow-hidden rounded-2xl bg-ink p-4 text-white sm:p-5">
+        <section data-frame className="relative overflow-hidden rounded-frame bg-ink p-4 text-white sm:p-5">
           <span className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/[0.06]" aria-hidden="true" />
           <div className="relative">
             <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-white/60">
@@ -74,7 +74,7 @@ export default function TemplatesTab() {
         {categories.length > 0 && (
           <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-3">
             {categories.map((c) => (
-              <div key={c.id} className="rounded-2xl border border-dashed border-ink/20 bg-white/50 p-3">
+              <div data-frame key={c.id} className="rounded-frame border border-dashed border-ink/20 bg-white/50 p-3">
                 <div className="text-[13px] font-bold">{c.title}</div>
                 {c.hint && <p className="mt-0.5 text-xs text-ink/55">{c.hint}</p>}
                 <div className="mt-2"><Chip tone="soft">скоро</Chip></div>

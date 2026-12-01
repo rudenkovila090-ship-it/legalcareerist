@@ -187,7 +187,7 @@ export default function CareerReserve({ embedded = false }: { embedded?: boolean
       <section className="container-page py-12">
         <div className="grid gap-3 sm:grid-cols-3">
           {proof.map((p) => (
-            <div key={p.label} className="rounded-xl border border-ink/10 bg-white p-4">
+            <div data-frame key={p.label} className="rounded-frame border border-ink/10 bg-white p-4">
               <div className="text-2xl font-semibold text-ink">{p.value}</div>
               <div className="mt-1 text-sm text-ink/60">{p.label}</div>
             </div>
@@ -202,7 +202,7 @@ export default function CareerReserve({ embedded = false }: { embedded?: boolean
           <h2 className="mb-6 text-2xl font-semibold">Почему стоит вступить в резерв</h2>
           <div className="grid gap-4 sm:grid-cols-3">
             {benefits.map((b) => (
-              <div key={b.title} className="glass rounded-xl p-5">
+              <div data-frame key={b.title} className="glass rounded-frame p-5">
                 <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-full bg-gold-light/25 text-ink">
                   <b.icon />
                 </div>
@@ -220,7 +220,7 @@ export default function CareerReserve({ embedded = false }: { embedded?: boolean
         <h2 className="mb-6 text-2xl font-semibold">От заявки до выхода на работу</h2>
         <ol className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {steps.map((s, i) => (
-            <li key={s.title} className="glass rounded-xl p-5">
+            <li data-frame key={s.title} className="glass rounded-frame p-5">
               <div className="mb-3 flex h-8 w-8 items-center justify-center rounded-full bg-gold-light/30 text-sm font-semibold text-ink">
                 {i + 1}
               </div>
@@ -241,7 +241,7 @@ export default function CareerReserve({ embedded = false }: { embedded?: boolean
           </p>
           <div className="grid gap-4 sm:grid-cols-3">
             {cascade.map((c, i) => (
-              <div key={c.title} className="glass rounded-xl p-5">
+              <div data-frame key={c.title} className="glass rounded-frame p-5">
                 <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink/40">Приоритет {i + 1}</div>
                 <div className="font-semibold">{c.title}</div>
                 <p className="mt-2 text-sm text-ink/60">{c.text}</p>
@@ -359,7 +359,7 @@ export default function CareerReserve({ embedded = false }: { embedded?: boolean
             </p>
           </div>
 
-          <div className="glass-dark rounded-2xl p-6 sm:p-8">
+          <div data-frame className="glass-dark rounded-frame p-6 sm:p-8">
             {sent ? (
               <LeadSuccessCard dark description="Мы свяжемся с вами, как только появится подходящая вакансия." />
             ) : (

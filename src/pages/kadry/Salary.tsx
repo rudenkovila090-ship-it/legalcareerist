@@ -39,7 +39,7 @@ export default function Salary() {
       />
       <div className="container-page grid gap-8 py-10 lg:grid-cols-[1fr_1fr]">
         <div>
-          <div className="glass rounded-xl p-6">
+          <div data-frame className="glass rounded-frame p-6">
             <div className="grid gap-3 sm:grid-cols-2">
               <select aria-label="Специализация" value={spec} onChange={(e) => setSpec(e.target.value as Specialization)} className="rounded-lg border border-ink/15 px-3 py-2 text-sm">
                 {SPECIALIZATIONS.map((s) => (

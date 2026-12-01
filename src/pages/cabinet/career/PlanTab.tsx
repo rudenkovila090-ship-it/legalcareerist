@@ -102,7 +102,7 @@ export default function PlanTab({ career }: { career: CareerHandle }) {
           <p className="mb-3 mt-0.5 text-xs text-ink/55">Ответьте на четыре вопроса, и мы подберем шаги: от резюме и поиска работы до навыков и нетворкинга.</p>
           <PlanForm career={career} plan={plan} onSaved={(p) => { apply(p); setEditing(false) }} onCancel={plan ? () => setEditing(false) : undefined} />
         </Surface>
-        <aside className="rounded-2xl bg-ink p-4 text-white" aria-label="Как это работает">
+        <aside data-frame className="rounded-frame bg-ink p-4 text-white" aria-label="Как это работает">
           <h2 className="text-sm font-bold">Как это работает</h2>
           <ol className="mt-3 space-y-3 text-xs text-white/75">
             {['Вы выбираете, где вы сейчас и куда хотите прийти.', 'Мы собираем шаги и ставим их по порядку.', 'Вы отмечаете выполненное, а ближайший шаг всегда подсвечен.'].map((t, i) => (
@@ -167,7 +167,7 @@ export default function PlanTab({ career }: { career: CareerHandle }) {
   return (
     <div className="space-y-2">
       {/* Уровень 1: куда идём и сколько пройдено */}
-      <section className="relative overflow-hidden rounded-2xl bg-ink p-4 text-white sm:p-5" aria-label="Цель плана">
+      <section data-frame className="relative overflow-hidden rounded-frame bg-ink p-4 text-white sm:p-5" aria-label="Цель плана">
         <span className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/[0.06]" aria-hidden="true" />
         <div className="relative flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
           <div className="min-w-0">
@@ -223,7 +223,7 @@ export default function PlanTab({ career }: { career: CareerHandle }) {
                 >
                   {s.done ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg> : s.custom ? '+' : n}
                 </span>
-                <div className={`flex items-start gap-3 rounded-xl p-3 ${isNext ? 'bg-amber-50 ring-2 ring-amber-300' : s.done ? 'bg-ink/[0.03]' : 'bg-ink/[0.03]'}`}>
+                <div data-frame className={`flex items-start gap-3 rounded-frame p-3 ${isNext ? 'bg-amber-50 ring-2 ring-amber-300' : s.done ? 'bg-ink/[0.03]' : 'bg-ink/[0.03]'}`}>
                   <div className="min-w-0 flex-1">
                     {isNext && <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-amber-800">Следующий шаг</div>}
                     <div className={`text-[13px] font-semibold leading-snug ${s.done ? 'text-ink/45 line-through decoration-ink/25' : 'text-ink'}`}>{s.title}</div>

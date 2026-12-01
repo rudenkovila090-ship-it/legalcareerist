@@ -110,7 +110,7 @@ export default function JoinSuccess() {
     <div>
       <PageHero eyebrow="Сообщество" title="Оплата прошла успешно" description="Осталось вступить в закрытый чат сообщества, это займет одну минуту." />
       <section className="container-page pb-16">
-        <div className="glass mx-auto max-w-xl rounded-2xl p-8 text-center">
+        <div data-frame className="glass mx-auto max-w-xl rounded-frame p-8 text-center">
           <div className="mb-3 flex justify-center">
             <span className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-2xl text-emerald-600">✓</span>
           </div>

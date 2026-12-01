@@ -6,7 +6,7 @@ import { saveProfile, type Profile } from '../../lib/cabinet'
 import { errorText, initials } from './shared'
 
 export function Card({ children, className = '' }: { children: ReactNode; className?: string }) {
-  return <div className={`glass rounded-2xl p-6 ${className}`}>{children}</div>
+  return <div data-frame className={`glass rounded-frame p-6 ${className}`}>{children}</div>
 }
 
 /** Переключатель «вкл/выкл» (по образцу тумблеров сайта): скрытый чекбокс поверх, трек и бегунок под ним. */
@@ -80,7 +80,7 @@ export function ProfileForm({
   }
 
   return (
-    <form onSubmit={handleSubmit} className="glass space-y-6 rounded-2xl p-6">
+    <form data-frame onSubmit={handleSubmit} className="glass space-y-6 rounded-frame p-6">
       {children}
       {needConsent && (
         <div className="rounded-lg border border-ink/10 p-4">

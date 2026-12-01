@@ -24,9 +24,9 @@ export interface KbCardProps {
 
 export function KbCard({ id, title, icon, folder, summary, meta, draft, done, progress, crumbs, large }: KbCardProps) {
   return (
-    <Link
+    <Link data-frame
       to={kbHref(id)}
-      className="glass group flex h-full min-w-0 flex-col rounded-xl p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink/40"
+      className="glass group flex h-full min-w-0 flex-col rounded-frame p-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink/40"
     >
       <span className="flex items-start justify-between gap-3">
         <span className={`flex shrink-0 items-center justify-center rounded-xl bg-ink/[0.06] text-ink/70 transition-colors group-hover:bg-ink group-hover:text-white ${large ? 'h-8 w-8' : 'h-7 w-7'}`}>

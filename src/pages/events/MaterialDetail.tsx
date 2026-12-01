@@ -156,7 +156,7 @@ export default function MaterialDetail() {
 
         {/* Блок приобретения — справа, закреплен при скролле */}
         <aside className="min-w-0 lg:sticky lg:top-24 lg:self-start">
-          <div className="glass rounded-xl p-6">
+          <div data-frame className="glass rounded-frame p-6">
             <MaterialCover material={material} priority className="mb-5 hidden lg:block" />
             {material.inDevelopment ? (
               <>
@@ -240,7 +240,7 @@ export default function MaterialDetail() {
             if (e.target === e.currentTarget) setGateOpen(false)
           }}
         >
-          <div className="w-full max-w-sm rounded-t-2xl bg-white p-6 sm:rounded-2xl sm:p-8">
+          <div data-frame className="w-full max-w-sm rounded-t-frame bg-white p-6 sm:rounded-frame sm:p-8">
             <div className="mb-1 flex items-center justify-between">
               <h3 className="text-lg font-semibold">Оформить покупку</h3>
               <button type="button" onClick={() => setGateOpen(false)} className="text-ink/40 hover:text-ink" aria-label="Закрыть">✕</button>
@@ -296,7 +296,7 @@ export default function MaterialDetail() {
             if (e.target === e.currentTarget) closeGate()
           }}
         >
-          <div className="w-full max-w-sm rounded-t-2xl bg-white p-6 sm:rounded-2xl sm:p-8">
+          <div data-frame className="w-full max-w-sm rounded-t-frame bg-white p-6 sm:rounded-frame sm:p-8">
             {accountCreated ? (
               <div className="py-4 text-center">
                 <div className="mb-3 flex justify-center">

@@ -25,7 +25,7 @@ function DotGrid({ className }: { className?: string }) {
 
 function TestimonialCard({ t, compact }: { t: Testimonial; compact?: boolean }) {
   return (
-    <figure className={`relative h-full overflow-hidden rounded-2xl bg-[#dbe4f5] ${compact ? 'p-4' : 'p-6'}`}>
+    <figure data-frame className={`relative h-full overflow-hidden rounded-frame bg-[#dbe4f5] ${compact ? 'p-4' : 'p-6'}`}>
       <DotGrid className={`absolute -left-2 -top-2 text-ink/15 ${compact ? 'h-10 w-10' : 'h-14 w-14'}`} />
       <DotGrid className={`absolute -bottom-2 -right-2 text-ink/15 ${compact ? 'h-10 w-10' : 'h-14 w-14'}`} />
       <div className="relative flex justify-end">
@@ -90,11 +90,11 @@ export default function Testimonials({
             </div>
           )
         ) : (
-          <div
+          <div data-frame
             className={
               dark
-                ? 'rounded-xl border border-dashed border-white/20 bg-white/5 p-6 text-sm text-white/50'
-                : 'rounded-xl border border-dashed border-ink/20 bg-ink/[0.03] p-6 text-sm text-ink/50'
+                ? 'rounded-frame border border-dashed border-white/20 bg-white/5 p-6 text-sm text-white/50'
+                : 'rounded-frame border border-dashed border-ink/20 bg-ink/[0.03] p-6 text-sm text-ink/50'
             }
           >
             Раздел готов к наполнению — как только появятся отзывы клиентов и резидентов, разместим их здесь.

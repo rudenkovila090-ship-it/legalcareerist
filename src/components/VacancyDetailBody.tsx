@@ -131,7 +131,7 @@ export default function VacancyDetailBody({ vacancy, extra }: { vacancy: Vacancy
       </div>
 
       {vacancy.aboutCompany ? (
-        <div className="mt-6 rounded-xl bg-ink/[0.04] p-5">
+        <div data-frame className="mt-6 rounded-frame bg-ink/[0.04] p-5">
           <h2 className="font-semibold">О работодателе</h2>
           <p className="mt-2 whitespace-pre-line text-sm leading-relaxed text-ink/70">{vacancy.aboutCompany}</p>
           {vacancy.companyWebsite && <a href={vacancy.companyWebsite} target="_blank" rel="noopener noreferrer" className="mt-3 inline-block text-sm text-ink/70 underline hover:text-ink">Сайт работодателя</a>}
@@ -148,7 +148,7 @@ export default function VacancyDetailBody({ vacancy, extra }: { vacancy: Vacancy
           <h2 className="font-semibold">Почему эта вакансия интересна</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             {vacancy.highlights.map((h) => (
-              <div key={h.title} className="glass rounded-xl p-4">
+              <div data-frame key={h.title} className="glass rounded-frame p-4">
                 <div className="font-medium">{h.title}</div>
                 <div className="mt-1 text-sm text-ink/60">{h.description}</div>
               </div>
@@ -194,7 +194,7 @@ export default function VacancyDetailBody({ vacancy, extra }: { vacancy: Vacancy
         </div>
       )}
 
-      <div className="mt-8 rounded-xl bg-ink/[0.04] p-5">
+      <div data-frame className="mt-8 rounded-frame bg-ink/[0.04] p-5">
         <h2 className="font-semibold">Условия</h2>
         <ul className="mt-2 list-outside list-disc pl-5 space-y-1 text-ink/70">
           {buildConditions(vacancy).map((c) => (
@@ -242,7 +242,7 @@ export function VacancyContactsBlock({ vacancy }: { vacancy: Vacancy }) {
   if (!vacancy.contactPhone && !vacancy.contactEmail && !vacancy.contactTelegram) return null
 
   return (
-    <div className="rounded-xl border border-ink/10 p-5 text-sm">
+    <div data-frame className="rounded-frame border border-ink/10 p-5 text-sm">
       <div className="font-semibold">Контакты по вакансии</div>
       <div className="mt-2 space-y-1 text-ink/70">
         {vacancy.contactPhone && <div><span className="font-semibold text-ink">Телефон:</span> {vacancy.contactPhone}</div>}
@@ -265,7 +265,7 @@ export function VacancyContactsBlock({ vacancy }: { vacancy: Vacancy }) {
 export function VacancyHowToApplyCard({ vacancy }: { vacancy: Vacancy }) {
   if (!vacancy.howToApply?.length) return null
   return (
-    <div className="glass rounded-xl p-6">
+    <div data-frame className="glass rounded-frame p-6">
       <div className="font-semibold">Как откликнуться</div>
       <p className="mt-1 text-sm text-ink/60">«{vacancy.title}»</p>
       <ol className="mt-4 space-y-3">

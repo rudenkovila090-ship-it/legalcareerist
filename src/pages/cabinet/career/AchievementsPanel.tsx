@@ -94,7 +94,7 @@ export default function AchievementsPanel({ career }: { career: CareerHandle }) 
         ) : (
           <ul className="space-y-2">
             {list.map((a) => (
-              <li key={a.id} className={`rounded-2xl bg-white p-3 shadow-[0_1px_2px_rgba(40,57,83,0.06)] ${editing === a.id ? 'ring-2 ring-amber-300' : ''}`}>
+              <li data-frame key={a.id} className={`rounded-frame bg-white p-3 shadow-[0_1px_2px_rgba(40,57,83,0.06)] ${editing === a.id ? 'ring-2 ring-amber-300' : ''}`}>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <Chip>{state.categories[a.category] ?? 'Другое'}</Chip>
                   {a.year && <Chip tone="soft">{a.year}</Chip>}

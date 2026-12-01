@@ -55,7 +55,7 @@ export function ProfileInfoSection({ user, onSaved }: { user: CabinetUser; onSav
       </Card>
 
       {resident ? (
-        <form onSubmit={handleSubmit} className="glass space-y-5 rounded-2xl p-6">
+        <form data-frame onSubmit={handleSubmit} className="glass space-y-5 rounded-frame p-6">
           <h2 className="text-lg font-semibold">Личные данные</h2>
           <div>
             <label htmlFor="pi-name" className={labelClass}>Как к вам обращаться</label>

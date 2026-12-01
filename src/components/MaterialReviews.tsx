@@ -73,7 +73,7 @@ export default function MaterialReviews({ slug, free = false }: { slug: string; 
           </p>
         )}
         {reviews?.map((r) => (
-          <article key={`${r.date}-${r.name}`} className="glass rounded-xl p-5">
+          <article data-frame key={`${r.date}-${r.name}`} className="glass rounded-frame p-5">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <span className="font-semibold">{r.name}</span>
               <Stars rating={r.rating} />
@@ -120,7 +120,7 @@ function ReviewForm({ slug, token, initial, onSaved }: { slug: string; token: st
 
   if (state === 'done') {
     return (
-      <div className="glass mt-5 rounded-xl p-6 text-center">
+      <div data-frame className="glass mt-5 rounded-frame p-6 text-center">
         <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-2xl text-emerald-600">✓</span>
         <div className="mt-3 font-semibold">Спасибо за отзыв!</div>
         <p className="mt-1 text-sm text-ink/60">Он уже опубликован на этой странице. Если захотите что-то изменить, откройте ссылку из письма еще раз. Чтобы снять отзыв с сайта, напишите на <a className="underline" href="mailto:rudenkov.ilia@yandex.ru">rudenkov.ilia@yandex.ru</a>.</p>
@@ -130,7 +130,7 @@ function ReviewForm({ slug, token, initial, onSaved }: { slug: string; token: st
 
   const shown = hover || rating
   return (
-    <form onSubmit={handleSubmit} className="glass mt-5 grid gap-3 rounded-xl p-6">
+    <form data-frame onSubmit={handleSubmit} className="glass mt-5 grid gap-3 rounded-frame p-6">
       <div className="font-semibold">{initial ? 'Изменить отзыв' : 'Оцените материал'}</div>
       <div className="flex items-center gap-1" onMouseLeave={() => setHover(0)}>
         {[1, 2, 3, 4, 5].map((n) => (

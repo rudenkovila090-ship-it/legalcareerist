@@ -16,7 +16,7 @@ export default function Documents({
       <div className="container-page py-12">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {legalDocs.map((d) => (
-            <Link key={d.to} to={d.to} className="glass block rounded-xl p-5">
+            <Link data-frame key={d.to} to={d.to} className="glass block rounded-frame p-5">
               <div className="font-semibold leading-snug">{d.title}</div>
             </Link>
           ))}

@@ -85,7 +85,7 @@ export default function PodcastTab({ career }: { career: CareerHandle }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
       <div className="space-y-2">
-        <section className="relative overflow-hidden rounded-2xl bg-ink p-4 text-white sm:p-5">
+        <section data-frame className="relative overflow-hidden rounded-frame bg-ink p-4 text-white sm:p-5">
           <span className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/[0.06]" aria-hidden="true" />
           <div className="relative">
             <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-white/60">
@@ -97,7 +97,7 @@ export default function PodcastTab({ career }: { career: CareerHandle }) {
         </section>
 
         {app && !editing && (
-          <section className="rounded-2xl bg-amber-100 p-4" aria-label="Ваша заявка">
+          <section data-frame className="rounded-frame bg-amber-100 p-4" aria-label="Ваша заявка">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="flex items-center gap-2 text-sm font-bold"><span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-300 [&>svg]:h-3.5 [&>svg]:w-3.5">{icon.check}</span>Заявка отправлена</h3>
               <Chip>с {longDate(app.createdAt)}</Chip>
@@ -157,7 +157,7 @@ export default function PodcastTab({ career }: { career: CareerHandle }) {
                 <input id="pod-link" type="url" value={form.link} onChange={(e) => set('link', e.target.value.slice(0, 300))} placeholder="https://" className={field} />
               </div>
               {!app && (
-                <div className="rounded-xl bg-ink/[0.04] p-3">
+                <div data-frame className="rounded-frame bg-ink/[0.04] p-3">
                   <p className="mb-2 text-xs text-ink/60">Чтобы хранить ваши контакты и передать заявку, нужно согласие. Заявку можно отозвать в любой момент.</p>
                   <ConsentCheck marketing={false} />
                 </div>

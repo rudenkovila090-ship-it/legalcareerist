@@ -132,7 +132,7 @@ export default function Cabinet() {
           <ProfileCard user={user} dash={dash} open={accountOpen} onToggle={() => setAccountPicked(!accountOpen)}>
             {accountItems.map((s) => <NavItem key={s.id} to={`/cabinet/${s.id}`} icon={s.icon} label={s.id === 'profile' ? 'Личные данные и контакты' : s.title} active={activeChild === s.id} badge={s.id === 'support' ? unread : 0} small />)}
           </ProfileCard>
-          <nav className="mt-3 hidden space-y-0.5 rounded-2xl bg-ink/[0.045] p-2 lg:block" aria-label="Разделы кабинета">
+          <nav data-frame className="mt-3 hidden space-y-0.5 rounded-frame frame-inner-panel bg-ink/[0.045] p-2 lg:block" aria-label="Разделы кабинета">
             <NavItem to="/cabinet" icon={icon.home} label="Главная" active={menuId === 'overview'} />
             {user.capabilities?.manageMaterials && <NavItem to="/cabinet/manage-materials" icon={icon.folder} label="Материалы сайта" active={materialManagement} />}
             {groups.map((g) => <NavItem key={g.id} to={`/cabinet/${g.id}`} icon={GROUP_ICONS[g.id]} label={g.title} active={menuId === g.id} badge={g.id === 'vacancies' ? vacancyAlerts : 0} badgeLabel="Новых ответов и уведомлений" />)}

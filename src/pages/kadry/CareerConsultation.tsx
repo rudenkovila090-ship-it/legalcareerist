@@ -328,7 +328,7 @@ export default function CareerConsultation({ embedded = false }: { embedded?: bo
 
       {/* Проводит консультацию — первым делом знакомим с консультантом */}
       <section className="container-page py-12">
-        <div className="grid gap-6 rounded-2xl border border-ink/10 p-6 sm:grid-cols-[auto_1fr] sm:items-center sm:p-8">
+        <div data-frame className="grid gap-6 rounded-frame border border-ink/10 p-6 sm:grid-cols-[auto_1fr] sm:items-center sm:p-8">
           <img
             src={ilyaPhoto}
             alt="Илья Руденков"
@@ -355,7 +355,7 @@ export default function CareerConsultation({ embedded = false }: { embedded?: bo
           <h2 className="mb-6 text-2xl font-semibold">Почему стоит прийти на консультацию</h2>
           <div className="grid gap-4 sm:grid-cols-3">
             {benefits.map((b) => (
-              <div key={b.title} className="glass rounded-xl p-5">
+              <div data-frame key={b.title} className="glass rounded-frame p-5">
                 <div className="mb-3 flex h-9 w-9 items-center justify-center rounded-full bg-gold-light/25 text-ink">
                   <b.icon />
                 </div>
@@ -373,7 +373,7 @@ export default function CareerConsultation({ embedded = false }: { embedded?: bo
         <h2 className="mb-6 text-2xl font-semibold">Это для вас, если</h2>
         <ul className="grid gap-3 sm:grid-cols-2">
           {who.map((item) => (
-            <li key={item} className="flex gap-2 rounded-lg bg-ink/[0.04] p-4 text-sm">
+            <li data-frame key={item} className="flex gap-2 rounded-frame bg-ink/[0.04] p-4 text-sm">
               <span className="text-ink">✓</span>
               {item}
             </li>
@@ -472,9 +472,9 @@ export default function CareerConsultation({ embedded = false }: { embedded?: bo
 
           <ol className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {process.map((item, i) => (
-              <li
+              <li data-frame
                 key={item}
-                className={`rounded-xl border p-4 text-sm transition-all duration-[1200ms] ease-in-out ${
+                className={`rounded-frame border p-4 text-sm transition-all duration-[1200ms] ease-in-out ${
                   i === activeStep
                     ? 'border-ink bg-ink text-white shadow-md'
                     : i < activeStep
@@ -494,7 +494,7 @@ export default function CareerConsultation({ embedded = false }: { embedded?: bo
       {count > 0 && (
         <section className="border-y border-ink/10 bg-white py-10">
           <div className="container-page">
-            <div className="mx-auto max-w-xl rounded-2xl border border-ink/10 p-6 sm:p-8">
+            <div data-frame className="mx-auto max-w-xl rounded-frame border border-ink/10 p-6 sm:p-8">
               <h3 className="mb-4 text-lg font-semibold">Ваш заказ</h3>
               <ul className="mb-4 space-y-2 text-sm">
                 {selectedServices.map((s) => (
@@ -625,7 +625,7 @@ export default function CareerConsultation({ embedded = false }: { embedded?: bo
       {count > 0 && !modalOpen && (
         <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-3">
           {cartOpen && (
-            <div className="w-80 max-w-[calc(100vw-3rem)] rounded-2xl border border-ink/10 bg-white p-5 shadow-2xl">
+            <div data-frame className="w-80 max-w-[calc(100vw-3rem)] rounded-frame border border-ink/10 bg-white p-5 shadow-2xl">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="font-semibold">Ваш заказ</h3>
                 <button type="button" onClick={() => setCartOpen(false)} className="text-ink/40 hover:text-ink" aria-label="Свернуть">✕</button>
@@ -699,7 +699,7 @@ export default function CareerConsultation({ embedded = false }: { embedded?: bo
             if (e.target === e.currentTarget) setModalOpen(false)
           }}
         >
-          <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-6 sm:rounded-2xl sm:p-8">
+          <div data-frame className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-t-frame bg-white p-6 sm:rounded-frame sm:p-8">
             {sent ? (
               <div className="py-8 text-center">
                 <LeadSuccessCard description="Мы свяжемся с вами, чтобы согласовать дату и время консультации." />

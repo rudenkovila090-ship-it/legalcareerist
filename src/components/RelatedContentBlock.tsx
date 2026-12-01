@@ -51,13 +51,13 @@ export default function RelatedContentBlock({ items, title = 'Связанное
               <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink/50">{groupLabel[type]}</h3>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {group.map((item) => (
-                  <Link
+                  <Link data-frame
                     key={`${item.type}-${item.id}`}
                     to={item.href}
                     onClick={() =>
                       trackEvent('related_content_click', { type: item.type, id: item.id, target: item.href })
                     }
-                    className="glass group rounded-xl p-4"
+                    className="glass group rounded-frame p-4"
                   >
                     <span className={`mb-2 inline-block rounded-full px-2 py-0.5 text-xs font-medium ${typeColor[item.type]}`}>
                       {typeLabel[item.type]}

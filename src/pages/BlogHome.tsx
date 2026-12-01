@@ -109,7 +109,7 @@ export default function BlogHome() {
               <h2 className="mb-6 text-sm font-semibold uppercase tracking-wide text-ink/40">{season} сезон</h2>
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {podcastEpisodes.filter((ep) => ep.season === season).map((ep) => (
-                  <div key={`${ep.season}-${ep.episode}`} className="flex flex-col justify-between rounded-xl bg-ink p-5 text-white">
+                  <div data-frame key={`${ep.season}-${ep.episode}`} className="flex flex-col justify-between rounded-frame bg-ink p-5 text-white">
                     <div>
                       <div className="text-xs font-semibold uppercase tracking-wide text-gold-light">
                         {ep.season} сезон {ep.episode} выпуск

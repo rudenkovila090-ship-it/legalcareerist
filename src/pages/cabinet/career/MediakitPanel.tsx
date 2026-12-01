@@ -142,7 +142,7 @@ export default function MediakitPanel({ career }: { career: CareerHandle }) {
       </Surface>
 
       <div className="space-y-2">
-        <article className="rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(40,57,83,0.08),0_14px_30px_-18px_rgba(40,57,83,0.45)]" aria-label="Предпросмотр медиакита">
+        <article data-frame className="rounded-frame bg-white p-5 shadow-[0_1px_2px_rgba(40,57,83,0.08),0_14px_30px_-18px_rgba(40,57,83,0.45)]" aria-label="Предпросмотр медиакита">
           <header className="border-b-4 border-ink pb-3">
             <h3 className="text-2xl font-semibold leading-tight">{sheet.name || 'Ваше имя'}</h3>
             {sheet.headline && <p className="mt-1 text-sm font-semibold text-gold">{sheet.headline}</p>}

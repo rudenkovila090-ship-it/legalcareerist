@@ -25,7 +25,7 @@ export default function AccountSidebarNav({
   badges?: Record<string, number>
 }) {
   return (
-    <nav className="glass flex flex-col gap-1 rounded-xl p-2">
+    <nav data-frame className="glass flex flex-col gap-1 rounded-frame frame-inner-panel p-2">
       {sections.map((s) => {
         const badge = badges?.[s.id]
         return (

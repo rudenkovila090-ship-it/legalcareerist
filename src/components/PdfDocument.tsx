@@ -28,7 +28,7 @@ export default function PdfDocument({ doc, title, note }: { doc: PdfFile; title:
   return (
     <div className="container-page py-10">
       <div className="mx-auto max-w-4xl space-y-6">
-        <div className="glass flex flex-wrap items-center justify-between gap-4 rounded-2xl p-6">
+        <div data-frame className="glass flex flex-wrap items-center justify-between gap-4 rounded-frame p-6">
           <div className="min-w-0">
             <div className="text-lg font-semibold">{title}</div>
             <div className="mt-1 text-sm text-ink/60">

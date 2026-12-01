@@ -564,7 +564,7 @@ export default function KadryHome() {
           <div className="mb-2 text-sm font-medium uppercase tracking-wide text-gold-light">Найти сотрудника</div>
           <h2 className="mb-6 text-2xl font-semibold text-white">Доступ к базе кандидатов</h2>
 
-          <div className="glass-dark mb-6 grid items-stretch gap-3 rounded-xl p-5 sm:grid-cols-3 lg:grid-cols-6">
+          <div data-frame className="glass-dark mb-6 grid items-stretch gap-3 rounded-frame p-5 sm:grid-cols-3 lg:grid-cols-6">
             <FilterSelect placeholder="Город" resetLabel="Все города" value={fCity} options={cities} onChange={setFCity} />
             <FilterSelect placeholder="Учебное заведение" resetLabel="Любое учебное заведение" value={fSchool} options={schools} onChange={setFSchool} />
             <FilterSelect placeholder="Занятость" resetLabel="Любая занятость" value={fEmployment} options={employments} onChange={setFEmployment} />
@@ -594,7 +594,7 @@ export default function KadryHome() {
               const isOpen = !!openCandidates[c.id]
               const isSelected = !!selectedIds[c.id]
               return (
-                <div key={c.id} className={`glass-dark relative flex flex-col rounded-xl p-5 transition-colors ${isSelected ? 'ring-2 ring-gold-light' : ''}`}>
+                <div data-frame key={c.id} className={`glass-dark relative flex flex-col rounded-frame p-5 transition-colors ${isSelected ? 'ring-2 ring-gold-light' : ''}`}>
                   <button
                     type="button"
                     onClick={() => toggleSelect(c.id)}
@@ -707,7 +707,7 @@ export default function KadryHome() {
 
           {/* Методика ценообразования — коротко объясняет, откуда берется цена
               контакта, чтобы она не выглядела произвольной. */}
-          <div className="glass-dark mt-10 rounded-2xl p-6">
+          <div data-frame className="glass-dark mt-10 rounded-frame p-6">
             <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-gold-light">Как мы считаем стоимость контакта</div>
             <p className="mb-4 text-sm text-white/60">
               Цена открытия контакта — доля от нашего гонорара за закрытие вакансии: 30% от первой месячной зарплаты
@@ -755,7 +755,7 @@ export default function KadryHome() {
       {tab === 'candidates' && selectedCount > 0 && !requestModalOpen && (
         <div className="fixed bottom-6 right-6 z-40 flex flex-col items-end gap-3">
           {cartOpen && (
-            <div className="w-80 max-w-[calc(100vw-3rem)] rounded-2xl border border-white/10 bg-ink p-5 text-white shadow-2xl">
+            <div data-frame className="w-80 max-w-[calc(100vw-3rem)] rounded-frame border border-white/10 bg-ink p-5 text-white shadow-2xl">
               <div className="mb-3 flex items-center justify-between">
                 <h3 className="font-semibold">Ваша заявка</h3>
                 <button type="button" onClick={() => setCartOpen(false)} className="text-white/40 hover:text-white" aria-label="Свернуть">✕</button>
@@ -825,7 +825,7 @@ export default function KadryHome() {
             if (e.target === e.currentTarget) setRequestModalOpen(false)
           }}
         >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-6 text-ink sm:rounded-2xl sm:p-8">
+          <div data-frame className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-frame bg-white p-6 text-ink sm:rounded-frame sm:p-8">
             {requestSent ? (
               <div className="py-4 text-center">
                 <LeadSuccessCard description="Мы свяжемся с вами, чтобы согласовать оплату и передать контакты кандидатов." />
@@ -902,7 +902,7 @@ export default function KadryHome() {
         <section className="container-page pb-16">
           <div className="mb-2 text-sm font-medium uppercase tracking-wide text-gold-light">База знаний</div>
           <h2 className="mb-6 text-2xl font-semibold text-white">Гайды, чек-листы, инструкции и статьи по подбору</h2>
-          <div className="rounded-2xl bg-white p-2 text-ink">
+          <div data-frame className="rounded-frame bg-white p-2 text-ink">
             <KnowledgeList
               audience="employers"
               eyebrow="Кадры · Работодателям"
@@ -915,7 +915,7 @@ export default function KadryHome() {
 
       {tab === 'account' && (
         <section className="container-page pb-16">
-          <div className="glass-dark rounded-2xl p-8 text-center">
+          <div data-frame className="glass-dark rounded-frame p-8 text-center">
             <div className="text-sm font-medium uppercase tracking-wide text-gold-light">Личный кабинет</div>
             <h2 className="mt-2 text-2xl font-semibold text-white">Заявки, статусы и документы в одном месте</h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-white/60">
@@ -952,7 +952,7 @@ export default function KadryHome() {
         <h2 className="mb-6 text-2xl font-semibold text-white">Что вы получаете, работая с нами</h2>
         <div className="grid gap-4 sm:grid-cols-3">
           {valueProps.map((v) => (
-            <div key={v.title} className="glass-dark flex gap-3 rounded-xl p-5">
+            <div data-frame key={v.title} className="glass-dark flex gap-3 rounded-frame p-5">
               <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gold-light/30 text-white">
                 <v.icon />
               </div>
@@ -972,7 +972,7 @@ export default function KadryHome() {
           <h2 className="mb-6 text-2xl font-semibold text-white">Наши закрытые вакансии</h2>
           <div className="mx-auto grid max-w-5xl gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {cases.map((c, i) => (
-              <div key={`${c.title}-${i}`} className="glass-dark rounded-xl p-4">
+              <div data-frame key={`${c.title}-${i}`} className="glass-dark rounded-frame p-4">
                 <div className="flex items-center gap-2">
                   <span className="shrink-0 rounded-full bg-emerald-400/15 px-2 py-0.5 text-[11px] font-medium text-emerald-300">Закрыто</span>
                   <span className="text-[11px] text-white/35">за {c.days}</span>
@@ -990,7 +990,7 @@ export default function KadryHome() {
             <div className="mb-3 text-xs font-semibold uppercase tracking-wide text-white/50">Ключевые показатели (KPI)</div>
             <div className="grid gap-3 sm:grid-cols-3">
               {kpis.map((k) => (
-                <div key={k.label} className="glass-dark rounded-xl p-5 text-center text-white">
+                <div data-frame key={k.label} className="glass-dark rounded-frame p-5 text-center text-white">
                   <div className="text-xs uppercase tracking-wide text-white/40">{k.group}</div>
                   <div className="mt-1 text-2xl font-semibold text-gold-light">{k.value}</div>
                   <div className="mt-1 text-sm text-white/60">{k.label}</div>
@@ -1007,7 +1007,7 @@ export default function KadryHome() {
         <h2 className="mb-6 text-2xl font-semibold text-white">Чем мы отличаемся</h2>
         <div className="grid gap-4 sm:grid-cols-2">
           {kadryAdvantages.map((a) => (
-            <div key={a.title} className="glass-dark rounded-xl p-5">
+            <div data-frame key={a.title} className="glass-dark rounded-frame p-5">
               <div className="font-semibold text-white">{a.title}</div>
               <p className="mt-1 text-sm text-white/60">{a.text}</p>
             </div>
@@ -1039,7 +1039,7 @@ export default function KadryHome() {
           <p className="mb-6 text-sm text-white/60">8 этапов от заявки до выхода сотрудника — с документами, которые вы получаете на каждом из них.</p>
           <ol className="mx-auto grid max-w-3xl gap-4 sm:grid-cols-2">
             {processWithDocs.map((step, i) => (
-              <li key={step.title} className="glass-dark rounded-xl p-5">
+              <li data-frame key={step.title} className="glass-dark rounded-frame p-5">
                 <div className="flex items-center gap-3">
                   <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-gold-light/30 text-sm font-semibold text-white">
                     {i + 1}
@@ -1190,8 +1190,8 @@ export default function KadryHome() {
               {(routeMode === 'with' ? marketingChannels : withoutUsDownsides).map((m, i) => (
                 <div key={m.title} className="text-center">
                   <div className="mx-auto mb-2 h-1.5 w-1.5 rounded-full bg-gold-light" />
-                  <div
-                    className={`glass-dark h-full rounded-xl p-3 text-center ${routeMode === 'with' ? 'route-pulse' : ''}`}
+                  <div data-frame
+                    className={`glass-dark h-full rounded-frame p-3 text-center ${routeMode === 'with' ? 'route-pulse' : ''}`}
                     style={routeMode === 'with' ? { animationDelay: `${i * 1.75}s` } : undefined}
                   >
                     <div className="mx-auto mb-1.5 flex h-8 w-8 items-center justify-center rounded-full bg-gold-light/30 text-white">
@@ -1218,7 +1218,7 @@ export default function KadryHome() {
 
           <div className="grid gap-8 lg:grid-cols-[1.1fr_1fr] lg:items-start">
             {/* Ввод параметров */}
-            <div className="glass-dark rounded-2xl p-6">
+            <div data-frame className="glass-dark rounded-frame p-6">
               <ul className="mb-6 space-y-3 text-sm text-white/70">
                 <li><strong className="text-white">Оплата за результат</strong> — 75% предоплата до начала работ, 25% после прохождения испытательного срока.</li>
                 <li><strong className="text-white">Бесплатная замена</strong> — если кандидат не проходит испытательный срок, подбираем замену бесплатно в согласованные сроки.</li>
@@ -1330,7 +1330,7 @@ export default function KadryHome() {
             </div>
 
             {/* Результат — персональные условия */}
-            <div className="glass-dark mx-auto w-full max-w-sm rounded-2xl p-6">
+            <div data-frame className="glass-dark mx-auto w-full max-w-sm rounded-frame p-6">
               <div className="mb-3 text-xs font-bold uppercase tracking-wide text-gold-light">Калькулятор рекрутинга</div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-xl border border-white/15 bg-white/10 p-3">
@@ -1397,7 +1397,7 @@ export default function KadryHome() {
             </p>
           </div>
 
-          <div className="glass-dark rounded-2xl p-8">
+          <div data-frame className="glass-dark rounded-frame p-8">
             {sent ? (
               <LeadSuccessCard dark description="Мы свяжемся с вами в ближайшее время." />
             ) : (
@@ -1464,7 +1464,7 @@ export default function KadryHome() {
             if (e.target === e.currentTarget) setServiceModalOpen(false)
           }}
         >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-6 text-ink sm:rounded-2xl sm:p-8">
+          <div data-frame className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-frame bg-white p-6 text-ink sm:rounded-frame sm:p-8">
             {serviceSent ? (
               <div className="py-4 text-center">
                 <LeadSuccessCard description="Мы свяжемся с вами, чтобы согласовать детали и запустить поиск." />

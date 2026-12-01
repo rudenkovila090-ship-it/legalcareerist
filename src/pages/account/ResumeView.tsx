@@ -50,7 +50,7 @@ export default function ResumeView() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-3xl rounded-2xl bg-white p-10 shadow-xl print:rounded-none print:p-0 print:shadow-none">
+      <div data-frame className="mx-auto max-w-3xl rounded-frame bg-white p-10 shadow-xl print:rounded-none print:p-0 print:shadow-none">
         <div className="mb-6 flex items-center justify-between border-b-2 border-ink pb-4">
           <div>
             <div className="text-2xl font-bold text-ink">{d.fullName}</div>

@@ -136,7 +136,7 @@ export default function LeadForm({
   }
 
   return (
-    <form onSubmit={withLeadSubmission(handleSubmit)} className="glass rounded-xl p-6">
+    <form data-frame onSubmit={withLeadSubmission(handleSubmit)} className="glass rounded-frame p-6">
       <div className="font-semibold">{title}</div>
       {description && <p className="mt-1 text-sm text-ink/60">{description}</p>}
 

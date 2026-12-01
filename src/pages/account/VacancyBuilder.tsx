@@ -101,7 +101,7 @@ export default function VacancyBuilder() {
 
       <form onSubmit={handleSubmit} className="container-page grid gap-8 py-10 lg:grid-cols-[2fr_1fr]">
         <div className="space-y-6">
-          <div className="glass rounded-xl p-6">
+          <div data-frame className="glass rounded-frame p-6">
             <h2 className="mb-4 font-semibold">1. Основное</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <input aria-label="Название должности" value={form.title} onChange={(e) => update('title', e.target.value)} placeholder="Название должности" required className={inputClass} />
@@ -136,7 +136,7 @@ export default function VacancyBuilder() {
             </div>
           </div>
 
-          <div className="glass rounded-xl p-6">
+          <div data-frame className="glass rounded-frame p-6">
             <h2 className="mb-4 font-semibold">2. Специализация и требования</h2>
             <div className="space-y-4">
               <div>
@@ -196,7 +196,7 @@ export default function VacancyBuilder() {
             </div>
           </div>
 
-          <div className="glass rounded-xl p-6">
+          <div data-frame className="glass rounded-frame p-6">
             <h2 className="mb-4 font-semibold">3. Описание</h2>
             <div className="space-y-3">
               <div>
@@ -233,7 +233,7 @@ export default function VacancyBuilder() {
             </div>
           </div>
 
-          <div className="glass rounded-xl p-6">
+          <div data-frame className="glass rounded-frame p-6">
             <h2 className="mb-4 font-semibold">4. Контакты</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <PhoneInput value={form.contactPhone} onChange={(v) => update('contactPhone', v)} required className={inputClass} />
@@ -243,7 +243,7 @@ export default function VacancyBuilder() {
         </div>
 
         <aside className="h-fit lg:sticky lg:top-20">
-          <div className="glass-dark rounded-xl p-6 text-white">
+          <div data-frame className="glass-dark rounded-frame p-6 text-white">
             <div className="text-sm font-medium uppercase tracking-wide text-gold-light">Готово?</div>
             <p className="mt-2 text-sm text-white/60">
               {isEdit

@@ -83,11 +83,11 @@ export default function VacancyDetail() {
                       <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink/50">Мероприятия</h3>
                       <div className="space-y-4">
                         {relatedEvents.map((item) => (
-                          <Link
+                          <Link data-frame
                             key={`${item.type}-${item.id}`}
                             to={item.href}
                             onClick={() => trackEvent('related_content_click', { type: item.type, id: item.id, target: item.href })}
-                            className="glass block rounded-xl p-4"
+                            className="glass block rounded-frame p-4"
                           >
                             <span className="mb-2 inline-block rounded-full bg-ink/45 px-2 py-0.5 text-xs font-medium text-white">Мероприятие</span>
                             <div className="font-medium leading-snug text-ink">{item.title}</div>
@@ -103,11 +103,11 @@ export default function VacancyDetail() {
                       <h3 className="mb-2 text-sm font-semibold uppercase tracking-wide text-ink/50">База знаний</h3>
                       <div className="space-y-4">
                         {relatedArticles.map((item) => (
-                          <Link
+                          <Link data-frame
                             key={`${item.type}-${item.id}`}
                             to={item.href}
                             onClick={() => trackEvent('related_content_click', { type: item.type, id: item.id, target: item.href })}
-                            className="glass block rounded-xl p-4"
+                            className="glass block rounded-frame p-4"
                           >
                             <span className="mb-2 inline-block rounded-full bg-ink/70 px-2 py-0.5 text-xs font-medium text-white">База знаний</span>
                             <div className="font-medium leading-snug text-ink">{item.title}</div>

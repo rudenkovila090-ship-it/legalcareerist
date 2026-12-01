@@ -54,15 +54,15 @@ export default function Contacts({ eyebrow, sourceBlock }: { eyebrow: string; so
       <PageHero title="Контакты" />
       <div className="container-page grid gap-8 py-12 lg:grid-cols-2">
         <div className="space-y-4">
-          <div className="glass rounded-xl p-5">
+          <div data-frame className="glass rounded-frame p-5">
             <div className="text-sm text-ink/50">Email</div>
             <div className="font-medium">info@legalcareerist.ru</div>
           </div>
-          <div className="glass rounded-xl p-5">
+          <div data-frame className="glass rounded-frame p-5">
             <div className="text-sm text-ink/50">Телефон</div>
             <div className="font-medium">+7 932 262 13 44</div>
           </div>
-          <div className="glass rounded-xl p-5">
+          <div data-frame className="glass rounded-frame p-5">
             <div className="text-sm text-ink/50">Telegram</div>
             <div className="font-medium">@legalcareerist_support</div>
           </div>
@@ -71,7 +71,7 @@ export default function Contacts({ eyebrow, sourceBlock }: { eyebrow: string; so
         {ticket ? (
           <LeadSuccessCard ticket={ticket} description="Мы свяжемся с вами в ближайшее время." />
         ) : (
-          <form onSubmit={withLeadSubmission(handleSubmit)} className="glass rounded-xl p-6">
+          <form data-frame onSubmit={withLeadSubmission(handleSubmit)} className="glass rounded-frame p-6">
             <div className="font-semibold">Задать вопрос</div>
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <input aria-label="ФИО"

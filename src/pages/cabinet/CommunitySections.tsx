@@ -84,7 +84,7 @@ export function EventsSection() {
         {events && events.length > 0 && (
           <ul className="space-y-3">
             {events.map((e, i) => (
-              <li key={`${e.slug}-${i}`} className="glass flex flex-wrap items-center justify-between gap-3 rounded-xl p-5">
+              <li data-frame key={`${e.slug}-${i}`} className="glass flex flex-wrap items-center justify-between gap-3 rounded-frame p-5">
                 <div>
                   {e.slug ? <Link to={`/events/${e.slug}`} className="font-semibold hover:underline">{e.title}</Link> : <span className="font-semibold">{e.title}</span>}
                   <div className="mt-0.5 text-sm text-ink/60">{longDate(e.date)}{e.tariff ? ` · ${e.tariff}` : ''}{e.amount ? ` · ${e.amount.toLocaleString('ru-RU')} ₽` : ''}</div>
@@ -352,7 +352,7 @@ export function StatusSection({ user, onRefresh }: { user: CabinetUser; onRefres
       <Card>
         <div className="flex flex-wrap items-center gap-2">{badge}</div>
         {sub.inGrace && <p className="my-3 rounded-xl bg-gold/10 p-4 text-sm">Оплата ожидается. Дополнительный доступ сохраняется до {subscriptionDate(sub.graceUntil)}. Закрепленная цена: {money(sub.lockedPrice)}.</p>}
-        {sub.retentionOffer && <div className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
+        {sub.retentionOffer && <div className="mt-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4">
           <h3 className="font-semibold">{sub.retentionOffer.redeemed ? 'Ваша персональная цена сохранена' : 'Оставайтесь за 500 ₽ в месяц'}</h3>
           <p className="mt-2 text-sm">{money(sub.retentionOffer.amount)} в месяц вместо {money(sub.retentionOffer.baseAmount)}. Цена действует на последующие оплаты и сохраняется после перерыва. Повторная отмена не снижает ее еще раз.</p>
           <p className="mt-2 text-sm">{sub.retentionOffer.claimed ? 'Предложение сохранено. ' : ''}Автопродление остается отключенным. {sub.retentionOffer.canCheckout ? 'Оплату и условия автопродления вы подтвердите на странице Prodamus.' : `Новый период можно оплатить после ${subscriptionDate(sub.retentionOffer.checkoutAt)}.`}</p>
@@ -389,7 +389,7 @@ export function StatusSection({ user, onRefresh }: { user: CabinetUser; onRefres
             </dl>
 
             {active && !lifetime && sub.invite && (
-              <div className="mt-6 rounded-xl border border-ink/10 p-4">
+              <div className="mt-6 rounded-lg border border-ink/10 p-4">
                 <h3 className="text-sm font-semibold">Ссылка на вступление в закрытый чат</h3>
                 <p className="mt-1 text-sm text-ink/70">
                   {sub.joined ? `Вы в закрытом чате${sub.joinedAt ? ` с ${longDate(sub.joinedAt)}` : ''}. Ссылка нужна, только если вышли из чата и хотите вернуться. ` : ''}
@@ -421,7 +421,7 @@ export function StatusSection({ user, onRefresh }: { user: CabinetUser; onRefres
         )}
 
         {panel === 'history' && (
-          <div className="mt-5 rounded-xl border border-ink/10 p-4">
+          <div className="mt-5 rounded-lg border border-ink/10 p-4">
             <h3 className="text-sm font-semibold">История оплат</h3>
             {sub.payments.length === 0 ? (
               <p className="mt-2 text-sm text-ink/60">Оплат пока нет.</p>
@@ -440,7 +440,7 @@ export function StatusSection({ user, onRefresh }: { user: CabinetUser; onRefres
         )}
 
         {panel === 'cancel' && (
-          <div className="mt-5 rounded-xl border border-red-200 bg-red-50/50 p-4">
+          <div className="mt-5 rounded-lg border border-red-200 bg-red-50/50 p-4">
             <h3 className="text-sm font-semibold">Отключить автопродление?</h3>
             <p className="mt-1 text-sm text-ink/70">После подтверждения Prodamus автопродление будет отключено. Доступ сохранится до {subscriptionDate(sub.cancellationEndsAt ?? sub.until)}. Выберите причину и подтвердите отключение.</p>
             <label htmlFor="cancel-reason-code" className="mt-3 block text-sm font-medium text-ink/80">Почему отключаете? Выберите один вариант</label>
@@ -457,7 +457,7 @@ export function StatusSection({ user, onRefresh }: { user: CabinetUser; onRefres
         )}
 
         {panel === 'card' && (
-          <div className="mt-5 rounded-xl border border-ink/10 p-4">
+          <div className="mt-5 rounded-lg border border-ink/10 p-4">
             <h3 className="text-sm font-semibold">Сменить карту для списаний</h3>
             <p className="mt-1 text-sm text-ink/70">Для проверки доступного способа смены карты отправьте запрос в поддержку. Не присылайте номер карты, CVV или банковские коды. Платежные данные меняются только безопасным способом Prodamus. Нажмите кнопку: запрос с данными вашей подписки уйдет нам, а ответ придет в чат поддержки, на почту и в Telegram, если он привязан.</p>
             {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}

@@ -576,11 +576,11 @@ export default function EventsHome() {
                 const active = collection === c.id
                 const count = events.filter((e) => matchesCollection(e, c.id, now.getMonth(), now.getFullYear())).length
                 return (
-                  <button
+                  <button data-frame
                     key={c.id}
                     type="button"
                     onClick={() => toggleCollection(c.id)}
-                    className={`rounded-lg p-2.5 text-left transition-colors ${active ? 'bg-ink text-white' : 'glass hover:bg-ink/[0.03]'}`}
+                    className={`rounded-frame p-2.5 text-left transition-colors ${active ? 'bg-ink text-white' : 'glass hover:bg-ink/[0.03]'}`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <div className="text-xs font-semibold leading-snug">{c.label}</div>
@@ -594,7 +594,7 @@ export default function EventsHome() {
           </section>
 
           <section className="container-page pt-3 pb-5">
-            <div className="glass flex flex-wrap items-center gap-2 rounded-lg p-2.5">
+            <div data-frame className="glass flex flex-wrap items-center gap-2 rounded-frame p-2.5">
               <select aria-label="Тип мероприятия" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as 'all' | EventItem['type'])} className="rounded-md border border-ink/15 px-2 py-1 text-xs">
                 <option value="all">Тип мероприятия</option>
                 {eventTypeOptions.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
@@ -670,7 +670,7 @@ export default function EventsHome() {
           {SHOW_CREATE_EVENT && (
             <section className="border-t border-ink/10 bg-white py-12">
               <div className="container-page">
-                <button type="button" onClick={() => setTab('create')} className="glass mx-auto block max-w-sm rounded-2xl p-6 text-center">
+                <button data-frame type="button" onClick={() => setTab('create')} className="glass mx-auto block max-w-sm rounded-frame p-6 text-center">
                   <h3 className="text-lg font-semibold">Разместить свое мероприятие</h3>
                   <p className="mx-auto mt-2 max-w-sm text-sm text-ink/60">
                     Временно недоступно. В разработке.
@@ -691,7 +691,7 @@ export default function EventsHome() {
             {eventSent ? (
               <LeadSuccessCard description="Мы свяжемся с вами, чтобы обсудить детали размещения." />
             ) : (
-              <form onSubmit={withLeadSubmission(handleEventSubmit)} className="glass grid gap-3 rounded-2xl p-6">
+              <form data-frame onSubmit={withLeadSubmission(handleEventSubmit)} className="glass grid gap-3 rounded-frame p-6">
                 <input aria-label="ФИО"
                   value={eventForm.fio}
                   onChange={(e) => setEventForm((f) => ({ ...f, fio: e.target.value }))}
@@ -746,7 +746,7 @@ export default function EventsHome() {
             {orderSent ? (
               <LeadSuccessCard description="Мы свяжемся с вами, чтобы обсудить детали." />
             ) : (
-              <form onSubmit={withLeadSubmission(handleOrderSubmit)} className="glass grid gap-3 rounded-2xl p-6">
+              <form data-frame onSubmit={withLeadSubmission(handleOrderSubmit)} className="glass grid gap-3 rounded-frame p-6">
                 <input aria-label="ФИО"
                   value={orderForm.fio}
                   onChange={(e) => setOrderForm((f) => ({ ...f, fio: e.target.value }))}
@@ -805,7 +805,7 @@ export default function EventsHome() {
             {partnerSent ? (
               <LeadSuccessCard description="Мы свяжемся с вами, чтобы обсудить формат партнерства." />
             ) : (
-              <form onSubmit={withLeadSubmission(handlePartnerSubmit)} className="glass grid gap-3 rounded-2xl p-6">
+              <form data-frame onSubmit={withLeadSubmission(handlePartnerSubmit)} className="glass grid gap-3 rounded-frame p-6">
                 <input aria-label="Компания"
                   value={partnerForm.company}
                   onChange={(e) => setPartnerForm((f) => ({ ...f, company: e.target.value }))}
@@ -866,15 +866,15 @@ export default function EventsHome() {
 
           <div className="grid gap-8 lg:grid-cols-2">
             <div className="space-y-4">
-              <div className="glass rounded-xl p-5">
+              <div data-frame className="glass rounded-frame p-5">
                 <div className="text-sm text-ink/50">Email</div>
                 <div className="font-medium">info@legalcareerist.ru</div>
               </div>
-              <div className="glass rounded-xl p-5">
+              <div data-frame className="glass rounded-frame p-5">
                 <div className="text-sm text-ink/50">Телефон</div>
                 <div className="font-medium">+7 932 262 13 44</div>
               </div>
-              <div className="glass rounded-xl p-5">
+              <div data-frame className="glass rounded-frame p-5">
                 <div className="text-sm text-ink/50">Telegram</div>
                 <div className="font-medium">@legalcareerist_support</div>
               </div>
@@ -883,7 +883,7 @@ export default function EventsHome() {
             {supportTicket ? (
               <LeadSuccessCard ticket={supportTicket} description="Мы свяжемся с вами в ближайшее время." />
             ) : (
-              <form onSubmit={withLeadSubmission(handleSupportSubmit)} className="glass rounded-xl p-6">
+              <form data-frame onSubmit={withLeadSubmission(handleSupportSubmit)} className="glass rounded-frame p-6">
                 <div className="font-semibold">Задать вопрос</div>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   <input aria-label="ФИО"
@@ -942,7 +942,7 @@ export default function EventsHome() {
 
       {tab === 'account' && (
         <section className="container-page py-12">
-          <div className="glass rounded-2xl p-8 text-center">
+          <div data-frame className="glass rounded-frame p-8 text-center">
             <div className="text-sm font-medium uppercase tracking-wide text-gold">Личный кабинет</div>
             <h2 className="mt-2 text-2xl font-semibold">Билеты, заявки и записи мероприятий в одном месте</h2>
             <p className="mx-auto mt-2 max-w-md text-sm text-ink/60">

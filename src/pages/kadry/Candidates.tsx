@@ -269,7 +269,7 @@ export default function Candidates() {
               <h2 className="mb-6 text-2xl font-semibold">Почему соискатели обращаются к нам</h2>
               <div className="grid gap-4 sm:grid-cols-3">
                 {benefits.map((b) => (
-                  <div key={b.title} className="glass rounded-xl p-5">
+                  <div data-frame key={b.title} className="glass rounded-frame p-5">
                     <div className="font-semibold">{b.title}</div>
                     <p className="mt-2 text-sm text-ink/60">{b.text}</p>
                   </div>
@@ -308,7 +308,7 @@ export default function Candidates() {
                 if (e.target === e.currentTarget) closeSupportModal()
               }}
             >
-              <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-6 text-ink sm:rounded-2xl sm:p-8">
+              <div data-frame className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-frame bg-white p-6 text-ink sm:rounded-frame sm:p-8">
                 <div className="mb-4 flex items-center justify-between">
                   <h3 className="text-lg font-semibold">Не знаете, с чего начать?</h3>
                   <button type="button" onClick={closeSupportModal} className="text-ink/40 hover:text-ink" aria-label="Закрыть">
@@ -385,7 +385,7 @@ export default function Candidates() {
           {/* relative z-20 — у .glass своя изолированная область наложения
               (isolation: isolate), без явного z-index раскрывающиеся списки
               фильтров все равно оказывались под карточками вакансий ниже. */}
-          <div className="glass relative z-20 mb-5 space-y-2 rounded-xl p-2.5">
+          <div data-frame className="glass relative z-20 mb-5 space-y-2 rounded-frame p-2.5">
             <div className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-3">
               <select aria-label="Направление"
                 value={spec}
@@ -464,7 +464,7 @@ export default function Candidates() {
                 key={v.id}
                 to={`/vacancies/${v.slug}`}
                 state={{ vacancyReturnTo: `/kadry/candidates?${searchParams.toString()}` }}
-                className={vacancyCardClass}
+                data-frame className={vacancyCardClass}
               >
                 <VacancyCardContent vacancy={v} />
               </Link>

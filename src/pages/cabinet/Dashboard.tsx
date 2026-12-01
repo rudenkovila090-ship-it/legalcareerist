@@ -45,7 +45,7 @@ export default function Dashboard({ user, dash }: { user: CabinetUser; dash: Das
           {news.slice(0, 3).map((n) => {
             const cover = n.image ?? n.images?.[0]
             return (
-              <Link key={n.slug} to={`/news/${n.slug}`} className={`glass flex min-w-0 gap-3 rounded-2xl p-3 ${focusRing}`}>
+              <Link data-frame key={n.slug} to={`/news/${n.slug}`} className={`glass flex min-w-0 gap-3 rounded-frame frame-inner-panel p-3 ${focusRing}`}>
                 {cover && <img src={cover} alt="" loading="lazy" className="h-16 w-16 shrink-0 rounded-xl object-cover" />}
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-x-2 text-xs text-ink/50">
@@ -72,7 +72,7 @@ export default function Dashboard({ user, dash }: { user: CabinetUser; dash: Das
               <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink/40">{g.title}</h3>
               <div className="grid gap-3 sm:grid-cols-2">
                 {sectionsOfGroup(g.id).map((s) => (
-                  <Link key={s.id} to={`/cabinet/${s.id}`} className={`glass flex min-w-0 items-center gap-3 rounded-xl p-4 ${focusRing}`}>
+                  <Link data-frame key={s.id} to={`/cabinet/${s.id}`} className={`glass flex min-w-0 items-center gap-3 rounded-frame p-4 ${focusRing}`}>
                     <IconBubble>{s.icon}</IconBubble>
                     <span className="min-w-0 flex-1 font-semibold leading-snug">{s.title}</span>
                     {s.ready ? <Chip tone="good">Доступно</Chip> : <Chip tone="warn">В разработке</Chip>}

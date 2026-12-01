@@ -510,7 +510,7 @@ export default function EventDetail() {
               <h2 className="text-xl font-semibold">Важные даты</h2>
               <ol className="mt-4 space-y-3">
                 {event.keyDates.map((d, i) => (
-                  <li key={d.when} className="flex gap-3 rounded-2xl border border-ink/10 bg-ink/[0.02] p-4">
+                  <li data-frame key={d.when} className="flex gap-3 rounded-frame border border-ink/10 bg-ink/[0.02] p-4">
                     <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${i === 0 ? 'bg-gold-light text-ink' : 'bg-ink text-white'}`} aria-hidden="true">{i + 1}</span>
                     <div className="min-w-0">
                       <div className="font-semibold text-ink">{d.when}</div>
@@ -528,7 +528,7 @@ export default function EventDetail() {
               <p className="mt-2 text-sm text-ink/60">Кураторы направлений — крупные компании российского юридического рынка, которые ищут талантливых студентов.</p>
               <ul className="mt-4 grid gap-3 sm:grid-cols-2">
                 {event.directions.map((d) => (
-                  <li key={d.title} className="rounded-2xl border border-ink/10 bg-white p-4">
+                  <li data-frame key={d.title} className="rounded-frame border border-ink/10 bg-white p-4">
                     <div className="text-xs font-semibold uppercase tracking-wide text-gold">{d.title}</div>
                     <div className="mt-1 font-semibold text-ink">{d.curator}</div>
                   </li>
@@ -542,14 +542,14 @@ export default function EventDetail() {
               <h2 id="participation-title" className="text-xl font-semibold">Выберите формат участия</h2>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
                 {event.participationOptions.map((option) => (
-                  <div key={option.title} className="rounded-2xl border border-ink/10 bg-white p-5">
+                  <div data-frame key={option.title} className="rounded-frame border border-ink/10 bg-white p-5">
                     <h3 className="text-lg font-semibold">{option.title}</h3>
                     <p className="mt-1 text-sm font-medium text-gold">{option.schedule}</p>
                     <p className="mt-2 text-sm text-ink/70">{option.audience}</p>
                     <ul className="mt-3 space-y-2 text-sm text-ink/70">
                       {option.includes.map((item) => <li key={item} className="flex gap-2"><span aria-hidden="true" className="font-semibold text-gold">✓</span>{item}</li>)}
                     </ul>
-                    {option.note && <p className="mt-4 rounded-xl bg-ink/[0.04] p-3 text-sm text-ink/70">{option.note}</p>}
+                    {option.note && <p className="mt-4 rounded-lg bg-ink/[0.04] p-3 text-sm text-ink/70">{option.note}</p>}
                   </div>
                 ))}
               </div>
@@ -605,7 +605,7 @@ export default function EventDetail() {
                 {event.takeaways.map((t, i) => {
                   const Icon = takeawayIcons[i % takeawayIcons.length]
                   return (
-                    <div key={t} className="rounded-2xl border border-ink/10 bg-ink/[0.02] p-5">
+                    <div data-frame key={t} className="rounded-frame border border-ink/10 bg-ink/[0.02] p-5">
                       <div className="flex h-10 w-10 items-center justify-center rounded-full bg-ink text-white">
                         <Icon />
                       </div>
@@ -643,7 +643,7 @@ export default function EventDetail() {
           {!story && event.organizer && (
             <div className="mt-8">
               <h2 className="text-xl font-semibold">Организатор</h2>
-              <div className="mt-4 rounded-2xl border border-ink/10 bg-ink/[0.02] p-5">
+              <div data-frame className="mt-4 rounded-frame border border-ink/10 bg-ink/[0.02] p-5">
                 <div className="font-semibold text-ink">{event.organizer.name}</div>
                 {event.organizer.description && <p className="mt-1 text-sm text-ink/70">{event.organizer.description}</p>}
                 {event.organizer.site && (
@@ -688,7 +688,7 @@ export default function EventDetail() {
                 <LeadSuccessCard description="Мы свяжемся с вами, чтобы обсудить детали партнерства." />
               </div>
             ) : (
-              <form onSubmit={withLeadSubmission(handlePartnerSubmit)} className="mt-4 grid gap-3 rounded-2xl border border-ink/10 bg-ink/[0.02] p-5 sm:grid-cols-2">
+              <form data-frame onSubmit={withLeadSubmission(handlePartnerSubmit)} className="mt-4 grid gap-3 rounded-frame border border-ink/10 bg-ink/[0.02] p-5 sm:grid-cols-2">
                 <input aria-label="ФИО"
                   value={partnerForm.fio}
                   onChange={(e) => setPartnerForm((f) => ({ ...f, fio: e.target.value }))}
@@ -736,7 +736,7 @@ export default function EventDetail() {
         </div>
 
         <aside id="register" className={`scroll-mt-24 ${story ? 'lg:sticky lg:top-6 lg:self-start' : ''}`}>
-          <div className="glass rounded-2xl p-6">
+          <div data-frame className="glass rounded-frame p-6">
             {event.status === 'completed' ? (
               event.sale ? (
                 <div className="space-y-2">

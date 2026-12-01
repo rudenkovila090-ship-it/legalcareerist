@@ -16,7 +16,7 @@ export default function NotFound() {
     <div>
       <PageHero eyebrow="404" title="Страница не найдена" description="Такой страницы нет — возможно, ссылка устарела или в адресе опечатка." />
       <div className="container-page py-12">
-        <div className="glass flex flex-wrap items-center justify-center gap-3 rounded-2xl p-10 text-center">
+        <div data-frame className="glass flex flex-wrap items-center justify-center gap-3 rounded-frame p-10 text-center">
           <Link to="/" className="rounded-full bg-ink px-6 py-2.5 text-sm font-semibold text-white hover:bg-ink/90">
             На главную
           </Link>

@@ -198,7 +198,7 @@ export default function Home() {
               нужен сотрудник, но некому и некогда его искать.
             </p>
           </div>
-          <div className="glass flex flex-col gap-5 rounded-xl p-6">
+          <div data-frame className="glass flex flex-col gap-5 rounded-frame p-6">
             <div className="flex gap-5">
               <img
                 src={ilyaPhoto}
@@ -226,7 +226,7 @@ export default function Home() {
 
         <div className="mt-14 border-t border-ink/10 pt-14">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Link to="/kadry/employers" className="glass rounded-xl p-6 transition-colors hover:bg-ink/5">
+            <Link data-frame to="/kadry/employers" className="glass rounded-frame p-6 transition-colors hover:bg-ink/5">
               <div className="text-sm font-medium uppercase tracking-wide text-gold">Кадровое агентство</div>
               <p className="mt-2 text-sm text-ink/60">
                 Основа нашей деятельности. Помогаем юридическим фирмам, адвокатским образованиям,
@@ -235,7 +235,7 @@ export default function Home() {
                 и других специалистов, без которых не работает ни одна практика.
               </p>
             </Link>
-            <Link to="/community" className="glass rounded-xl p-6 transition-colors hover:bg-ink/5">
+            <Link data-frame to="/community" className="glass rounded-frame p-6 transition-colors hover:bg-ink/5">
               <div className="text-sm font-medium uppercase tracking-wide text-gold">Сообщество</div>
               <p className="mt-2 text-sm text-ink/60">
                 Более тесный круг для студентов-юристов, где мы обмениваемся знаниями и опытом.
@@ -244,7 +244,7 @@ export default function Home() {
                 сообщества.
               </p>
             </Link>
-            <Link to="/events" className="glass rounded-xl p-6 transition-colors hover:bg-ink/5">
+            <Link data-frame to="/events" className="glass rounded-frame p-6 transition-colors hover:bg-ink/5">
               <div className="text-sm font-medium uppercase tracking-wide text-gold">Мероприятия</div>
               <p className="mt-2 text-sm text-ink/60">
                 Создаем и организовываем мероприятия для студентов и собственные события. К нам все
@@ -255,7 +255,7 @@ export default function Home() {
           </div>
 
           <div className="mt-8 grid gap-4 sm:grid-cols-2">
-            <div className="group relative glass min-h-[180px] overflow-hidden rounded-xl p-6">
+            <div data-frame className="group relative glass min-h-[180px] overflow-hidden rounded-frame p-6">
               <div className="text-sm font-medium uppercase tracking-wide text-gold">Миссия</div>
               <p className="mt-2 font-medium text-ink">
                 Помочь не просто найти работу или сотрудника, а осознанно построить карьеру.
@@ -268,7 +268,7 @@ export default function Home() {
                 профессиональная реализация, удовольствие от работы и понимание собственной ценности.
               </div>
             </div>
-            <div className="group relative glass min-h-[180px] overflow-hidden rounded-xl p-6">
+            <div data-frame className="group relative glass min-h-[180px] overflow-hidden rounded-frame p-6">
               <div className="text-sm font-medium uppercase tracking-wide text-gold">Цель</div>
               <p className="mt-2 font-medium text-ink">
                 Развивать юридическое сообщество, где профессиональный рост — естественный процесс.
@@ -294,7 +294,7 @@ export default function Home() {
           <h2 className="mb-6 text-2xl font-semibold">Решаем задачу, а не продаем услугу</h2>
           <div className="grid gap-4 sm:grid-cols-3">
             {valueProps.map((v) => (
-              <div key={v.title} className="glass flex gap-3 rounded-xl p-5">
+              <div data-frame key={v.title} className="glass flex gap-3 rounded-frame p-5">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-white">
                   <v.icon />
                 </div>

@@ -33,7 +33,7 @@ export default function CapitalPanel({ career }: { career: CareerHandle }) {
 
   return (
     <form onSubmit={submit} className="space-y-2">
-      <section className="rounded-2xl bg-amber-300 p-4 text-ink">
+      <section data-frame className="rounded-frame bg-amber-300 p-4 text-ink">
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div className="min-w-0 max-w-xl">
             <h2 className="text-lg font-semibold leading-snug">Мой профессиональный капитал</h2>
@@ -69,7 +69,7 @@ export default function CapitalPanel({ career }: { career: CareerHandle }) {
         ))}
       </div>
 
-      <div className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-2xl bg-white/95 p-2.5 shadow-[0_1px_2px_rgba(40,57,83,0.08),0_8px_20px_-10px_rgba(40,57,83,0.35)] backdrop-blur">
+      <div data-frame className="sticky bottom-3 z-10 flex flex-wrap items-center gap-3 rounded-frame bg-white/95 p-2.5 shadow-[0_1px_2px_rgba(40,57,83,0.08),0_8px_20px_-10px_rgba(40,57,83,0.35)] backdrop-blur">
         <button type="submit" disabled={busy || !dirty} className={btnPrimary}>{busy ? 'Сохраняем…' : 'Сохранить'}</button>
         {message === 'saved' && !dirty && <span className="text-xs font-semibold text-emerald-700">Сохранено</span>}
         {message === 'error' && <span role="alert" className="text-xs text-red-600">Не получилось сохранить. Попробуйте еще раз.</span>}

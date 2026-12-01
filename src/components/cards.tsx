@@ -13,7 +13,7 @@ import MaterialCover from './MaterialCover'
 const money = new Intl.NumberFormat('ru-RU')
 
 export function VacancyCard({ v }: { v: Vacancy }) {
-  return <Link to={`/vacancies/${v.slug}`} className={vacancyCardClass}><VacancyCardContent vacancy={v} /></Link>
+  return <Link data-frame to={`/vacancies/${v.slug}`} className={vacancyCardClass}><VacancyCardContent vacancy={v} /></Link>
 }
 
 // onSelect — для встраивания внутрь вкладки другой страницы (см. KnowledgeList
@@ -31,13 +31,13 @@ export function ArticleCard({ a, onSelect }: { a: Article; onSelect?: (slug: str
   )
   if (onSelect) {
     return (
-      <button type="button" onClick={() => onSelect(a.slug)} className="glass flex h-full min-h-40 w-full flex-col items-start rounded-xl p-5 text-left">
+      <button data-frame type="button" onClick={() => onSelect(a.slug)} className="glass flex h-full min-h-40 w-full flex-col items-start rounded-frame p-5 text-left">
         {content}
       </button>
     )
   }
   return (
-    <Link to={`/knowledge/${a.slug}`} className="glass flex h-full min-h-40 flex-col items-start rounded-xl p-5">
+    <Link data-frame to={`/knowledge/${a.slug}`} className="glass flex h-full min-h-40 flex-col items-start rounded-frame p-5">
       {content}
     </Link>
   )
@@ -53,7 +53,7 @@ function kindLabel(kind: Article['kind']) {
 export function NewsCard({ n }: { n: NewsItem }) {
   const views = useNewsViewCount(n.slug)
   return (
-    <Link to={`/news/${n.slug}`} className="glass flex h-full min-h-40 flex-col overflow-hidden rounded-xl p-5">
+    <Link data-frame to={`/news/${n.slug}`} className="glass flex h-full min-h-40 flex-col overflow-hidden rounded-frame p-5">
       {(n.image || n.images?.[0]) && <img src={n.image || n.images?.[0]} alt="" loading="lazy" className="mb-4 aspect-[16/9] w-full rounded-lg object-cover" />}
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
         <span className="rounded-full bg-ink/[0.06] px-2.5 py-1 text-xs font-medium text-ink/70">{n.tag}</span>
@@ -79,7 +79,7 @@ const eventTypeLabel: Record<EventItem['type'], string> = {
 
 export function EventCard({ e }: { e: EventItem }) {
   return (
-    <Link to={`/events/${e.slug}`} onClick={(ev) => startEventMusicOnClick(e.slug, ev)} className="glass flex h-full flex-col rounded-xl p-5">
+    <Link data-frame to={`/events/${e.slug}`} onClick={(ev) => startEventMusicOnClick(e.slug, ev)} className="glass flex h-full flex-col rounded-frame p-5">
       <div className="flex items-center justify-between">
         <span className="text-xs font-medium uppercase tracking-wide text-gold">{eventTypeLabel[e.type]}</span>
         <span className="text-xs text-ink/50">{e.status === 'completed' ? 'Завершено' : 'Идет набор'}</span>

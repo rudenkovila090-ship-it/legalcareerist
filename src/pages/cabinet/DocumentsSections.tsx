@@ -179,7 +179,7 @@ function UploadForm({ state, types, defaultType, onState }: { state: DocumentsSt
   }
 
   return (
-    <form onSubmit={handleSubmit} className="glass space-y-4 rounded-2xl p-6">
+    <form data-frame onSubmit={handleSubmit} className="glass space-y-4 rounded-frame p-6">
       <div>
         <h2 className="text-lg font-semibold">Загрузить документ</h2>
         <p className="mt-1 text-sm text-ink/60">
@@ -282,7 +282,7 @@ function DocCard({ doc, state, onState }: { doc: CabinetDoc; state: DocumentsSta
   }
 
   return (
-    <article className="glass min-w-0 rounded-2xl p-5 sm:p-6">
+    <article data-frame className="glass min-w-0 rounded-frame p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="break-words text-base font-semibold">{doc.title}</h3>
@@ -321,7 +321,7 @@ function DocCard({ doc, state, onState }: { doc: CabinetDoc; state: DocumentsSta
       </ul>
 
       {editing && (
-        <form onSubmit={save} className="mt-4 grid gap-3 rounded-xl border border-ink/10 p-4 sm:grid-cols-2">
+        <form data-frame onSubmit={save} className="mt-4 grid gap-3 rounded-frame border border-ink/10 p-4 sm:grid-cols-2">
           <div className="min-w-0">
             <label htmlFor={`t-${doc.id}`} className={labelClass}>Название</label>
             <input id={`t-${doc.id}`} name="title" defaultValue={doc.title} maxLength={120} className={inputClass} />

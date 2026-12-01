@@ -866,7 +866,7 @@ export default function EmployerAccount() {
               <p className="mb-4 text-sm text-ink/60">4 шага от регистрации до общения с кандидатом.</p>
               <ol className="grid gap-4 sm:grid-cols-2">
                 {howItWorksSteps.map((step, i) => (
-                  <li key={step.title} className="glass rounded-xl p-5">
+                  <li data-frame key={step.title} className="glass rounded-frame p-5">
                     <div className="flex items-center gap-3">
                       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink/[0.08] text-sm font-semibold text-ink">
                         {i + 1}
@@ -891,7 +891,7 @@ export default function EmployerAccount() {
                 </div>
               )}
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="glass rounded-xl p-5">
+                <div data-frame className="glass rounded-frame p-5">
                   <div className="text-sm text-ink/50">Компания</div>
                   <div className="mt-2 space-y-1.5">
                     {(['companyName', 'companyPosition'] as const).map((field) => (
@@ -919,7 +919,7 @@ export default function EmployerAccount() {
                     ))}
                   </div>
                 </div>
-                <div className="glass rounded-xl p-5">
+                <div data-frame className="glass rounded-frame p-5">
                   <div className="text-sm text-ink/50">Контакты</div>
                   <div className="mt-2 space-y-1.5">
                     {(['email', 'phone', 'telegramId'] as const).map((field) => (
@@ -953,7 +953,7 @@ export default function EmployerAccount() {
                     демо-формула, см. lib/reviews.ts. Финансы/рейтинг —
                     только для владельца, не для рекрутера (см. viewingMemberId). */}
                 {isOwnerView && (
-                  <div className="glass rounded-xl p-5">
+                  <div data-frame className="glass rounded-frame p-5">
                     <div className="text-sm text-ink/50">Рейтинг работодателя</div>
                     <div className="mt-2 flex items-baseline gap-2">
                       <span className="text-2xl font-semibold text-ink">{rating.score}</span>
@@ -967,7 +967,7 @@ export default function EmployerAccount() {
                 )}
 
                 {isOwnerView && salaryStats && (
-                  <div className="glass rounded-xl p-5">
+                  <div data-frame className="glass rounded-frame p-5">
                     <div className="text-sm text-ink/50">Зарплаты по вашим вакансиям</div>
                     <div className="mt-2 text-sm font-medium text-ink">
                       {money.format(salaryStats.avgFrom)}–{money.format(salaryStats.avgTo)} ₽
@@ -980,7 +980,7 @@ export default function EmployerAccount() {
               {isOwnerView && (
               <section>
                 <h2 className="mb-3 text-lg font-semibold">Публичная карточка работодателя</h2>
-                <div className="glass rounded-xl p-5">
+                <div data-frame className="glass rounded-frame p-5">
                   <p className="mb-3 text-sm text-ink/60">Это увидит кандидат на странице вакансии, в блоке «О работодателе».</p>
                   {editingCompanyProfile ? (
                     <div className="grid gap-3">
@@ -1062,7 +1062,7 @@ export default function EmployerAccount() {
               {isOwnerView && (
               <section>
                 <h2 className="mb-3 text-lg font-semibold">Команда компании</h2>
-                <div className="glass rounded-xl p-5">
+                <div data-frame className="glass rounded-frame p-5">
                   <p className="text-sm text-ink/60">Несколько сотрудников на один аккаунт — каждую вакансию можно закрепить за конкретным человеком (см. вкладку «Вакансии»).</p>
                   <div className="mt-4 divide-y divide-ink/10 border-t border-ink/10">
                     {team.map((m) => (
@@ -1133,7 +1133,7 @@ export default function EmployerAccount() {
                       <div className="mt-1 text-xs text-ink/40">{new Date(r.date).toLocaleDateString('ru-RU')}</div>
 
                       {r.reply ? (
-                        <div className="mt-3 rounded-lg bg-ink/[0.04] p-3">
+                        <div data-frame className="mt-3 rounded-frame bg-ink/[0.04] p-3">
                           <div className="text-xs font-semibold text-ink/50">Ответ работодателя · {new Date(r.reply.date).toLocaleDateString('ru-RU')}</div>
                           <p className="mt-1 text-sm text-ink/70">{r.reply.text}</p>
                         </div>
@@ -1168,7 +1168,7 @@ export default function EmployerAccount() {
               {isOwnerView && (
               <section>
                 <h2 className="mb-3 text-lg font-semibold">Места в рейтингах</h2>
-                <div className="glass rounded-xl p-5">
+                <div data-frame className="glass rounded-frame p-5">
                   <p className="text-sm text-ink/60">
                     Загрузите места вашей компании во внешних юридических рейтингах — они дают бонус к рейтингу работодателя на платформе.
                   </p>
@@ -1229,7 +1229,7 @@ export default function EmployerAccount() {
               {funnel.total > 0 && (
                 <section>
                   <h2 className="mb-3 text-lg font-semibold">Воронка по откликам</h2>
-                  <div className="glass rounded-xl p-5">
+                  <div data-frame className="glass rounded-frame p-5">
                     <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
                       {([
                         ['Новые', funnel.new, 'bg-ink/15'],
@@ -1260,7 +1260,7 @@ export default function EmployerAccount() {
 
             <section>
               <h2 className="mb-3 text-lg font-semibold">Вакансии</h2>
-              <div className="glass rounded-xl p-5">
+              <div data-frame className="glass rounded-frame p-5">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <div className="text-sm font-semibold text-ink">Конструктор вакансии</div>
@@ -1677,7 +1677,7 @@ export default function EmployerAccount() {
             <div className="space-y-6">
               <section>
                 <h2 className="mb-3 text-lg font-semibold">Кандидаты</h2>
-                <div className="glass rounded-xl p-5">
+                <div data-frame className="glass rounded-frame p-5">
                   <p className="text-sm text-ink/60">
                     Полный поиск по базе кандидатов — фильтры по специализации, уровню, городу, направлению — на отдельной странице.
                   </p>
@@ -1696,7 +1696,7 @@ export default function EmployerAccount() {
                   {demoCandidates.map((c) => {
                     const requested = requestedCandidateIds.has(c.id)
                     return (
-                      <div key={c.id} className="glass flex flex-col rounded-xl p-4">
+                      <div data-frame key={c.id} className="glass flex flex-col rounded-frame p-4">
                         <div className="text-xs font-semibold uppercase tracking-wide text-gold">Кандидат №{c.id}</div>
                         <div className="mt-1 font-semibold text-ink">{c.position}</div>
                         <div className="mt-1 text-xs text-ink/50">{c.sphere}</div>
@@ -1721,7 +1721,7 @@ export default function EmployerAccount() {
 
               <section>
                 <h2 className="mb-3 text-lg font-semibold">Доступ к базе резюме</h2>
-                <div className="glass rounded-xl p-5">
+                <div data-frame className="glass rounded-frame p-5">
                   <p className="text-sm text-ink/60">
                     Пакеты контактов на выбранный срок. Чем длиннее срок — тем выгоднее цена за контакт.
                   </p>
@@ -1784,7 +1784,7 @@ export default function EmployerAccount() {
           {section === 'events' && (
             <section>
               <h2 className="mb-3 text-lg font-semibold">Мероприятия</h2>
-              <div className="glass rounded-xl p-5">
+              <div data-frame className="glass rounded-frame p-5">
                 <div className="flex flex-wrap items-center justify-between gap-4">
                   <div>
                     <p className="text-sm text-ink/60">
@@ -2026,7 +2026,7 @@ export default function EmployerAccount() {
             <div className="space-y-6">
               <section>
                 <h2 className="mb-3 text-lg font-semibold">Оплата</h2>
-                <div className="glass rounded-xl p-5">
+                <div data-frame className="glass rounded-frame p-5">
                   <p className="text-sm text-ink/60">Счет на оплату выставляется под конкретную покупку — пакет генераций, доступ к базе резюме или размещение вакансии.</p>
                   <button
                     type="button"
@@ -2071,7 +2071,7 @@ export default function EmployerAccount() {
           {section === 'analytics' && (
             <section>
               <h2 className="mb-3 text-lg font-semibold">Аналитика подбора</h2>
-              <div className="glass rounded-xl p-5">
+              <div data-frame className="glass rounded-frame p-5">
                 {(() => {
                   const totalSpending = accessPurchases.reduce((sum, p) => sum + p.price, 0)
                   const contactsReceived = allResponses.filter((r) => r.contactRevealed).length
@@ -2109,7 +2109,7 @@ export default function EmployerAccount() {
           {section === 'help' && (
             <section>
               <h2 className="mb-3 text-lg font-semibold">Помощь</h2>
-              <div className="glass grid gap-3 rounded-xl p-5 sm:grid-cols-2">
+              <div data-frame className="glass grid gap-3 rounded-frame p-5 sm:grid-cols-2">
                 <button type="button" onClick={() => setNotice('Чат с поддержкой открыт — обычно отвечаем в течение часа (демо).')} className="rounded-lg border border-ink/10 p-4 text-left hover:border-ink/30">
                   <div className="text-sm font-semibold text-ink">Написать в чат</div>
                   <div className="mt-1 text-xs text-ink/50">Ответим в рабочее время в течение часа.</div>
@@ -2164,7 +2164,7 @@ export default function EmployerAccount() {
           {section === 'community' && (
             <section>
               <h2 className="mb-3 text-lg font-semibold">Сообщество и мероприятия</h2>
-              <div className="glass rounded-xl p-5">
+              <div data-frame className="glass rounded-frame p-5">
                 <p className="text-sm text-ink/60">
                   Ваши вакансии сначала предлагаются резидентам платного Сообщества, затем — кадровому резерву, и только
                   потом публикуются в открытом доступе (см. базу знаний работодателя).
@@ -2236,7 +2236,7 @@ export default function EmployerAccount() {
           {section === 'settings' && (
             <section>
               <h2 className="mb-3 text-lg font-semibold">Настройки</h2>
-              <div className="glass rounded-xl p-5">
+              <div data-frame className="glass rounded-frame p-5">
                 <div className="grid gap-3 sm:max-w-sm">
                   <div className="text-sm font-semibold text-ink">Логин и контакты</div>
                   <input aria-label="Логин"
@@ -2316,7 +2316,7 @@ export default function EmployerAccount() {
             <div className="space-y-6">
               <section>
                 <h2 className="mb-3 text-lg font-semibold">Безопасность</h2>
-                <div className="glass rounded-xl p-5">
+                <div data-frame className="glass rounded-frame p-5">
                   <p className="text-sm text-ink/60">Смена пароля и логина — в разделе «Настройки».</p>
                   <label className="mt-4 flex items-center justify-between gap-3">
                     <span className="text-sm">Дополнительная защита устройства (2FA)</span>
@@ -2327,7 +2327,7 @@ export default function EmployerAccount() {
 
               <section>
                 <h2 className="mb-3 text-lg font-semibold">База знаний работодателя</h2>
-                <div className="glass rounded-xl p-6">
+                <div data-frame className="glass rounded-frame p-6">
                   <p className="text-sm text-ink/70">
                     Как создать вакансию, составить хорошее описание и что проверяет модератор — в разделе «Кадры → Работодателям → База знаний».
                   </p>
@@ -2396,7 +2396,7 @@ export default function EmployerAccount() {
           className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 p-0 sm:items-center sm:p-4"
           onClick={(e) => { if (e.target === e.currentTarget) setBuyingPack(null) }}
         >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-6 text-ink sm:rounded-2xl sm:p-8">
+          <div data-frame className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-frame bg-white p-6 text-ink sm:rounded-frame sm:p-8">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-semibold">{buyingPack.count} генераций вакансий — {buyingPack.price} ₽</h3>
               <button type="button" onClick={() => setBuyingPack(null)} className="text-ink/40 hover:text-ink" aria-label="Закрыть">✕</button>
@@ -2424,7 +2424,7 @@ export default function EmployerAccount() {
           className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 p-0 sm:items-center sm:p-4"
           onClick={(e) => { if (e.target === e.currentTarget) setBuyingEventPack(null) }}
         >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-6 text-ink sm:rounded-2xl sm:p-8">
+          <div data-frame className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-frame bg-white p-6 text-ink sm:rounded-frame sm:p-8">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-semibold">{buyingEventPack.count} размещений мероприятий — {buyingEventPack.price} ₽</h3>
               <button type="button" onClick={() => setBuyingEventPack(null)} className="text-ink/40 hover:text-ink" aria-label="Закрыть">✕</button>
@@ -2452,7 +2452,7 @@ export default function EmployerAccount() {
           className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 p-0 sm:items-center sm:p-4"
           onClick={(e) => { if (e.target === e.currentTarget) setRejectingId(null) }}
         >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-6 text-ink sm:rounded-2xl sm:p-8">
+          <div data-frame className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-frame bg-white p-6 text-ink sm:rounded-frame sm:p-8">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-semibold">Причина отказа</h3>
               <button type="button" onClick={() => setRejectingId(null)} className="text-ink/40 hover:text-ink" aria-label="Закрыть">✕</button>

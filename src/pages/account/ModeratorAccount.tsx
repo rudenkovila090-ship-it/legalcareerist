@@ -155,7 +155,7 @@ export default function ModeratorAccount() {
                 </div>
 
                 {rejectingId === ev.id && (
-                  <div className="mt-3 flex flex-wrap items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3">
+                  <div data-frame className="mt-3 flex flex-wrap items-center gap-2 rounded-frame border border-red-200 bg-red-50 p-3">
                     <input aria-label="Причина отказа"
                       value={rejectReason}
                       onChange={(e) => setRejectReason(e.target.value)}

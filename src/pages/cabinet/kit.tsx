@@ -11,12 +11,12 @@ import { accent, focusRing, shadowLift, shadowSoft } from './kitStyles'
 
 /** Тонированная рабочая область (как панель разделов в базе знаний), внутри — белые карточки. */
 export function Workspace({ children }: { children: ReactNode }) {
-  return <div className="rounded-3xl bg-ink/[0.045] p-2 sm:p-3">{children}</div>
+  return <div data-frame className="rounded-frame frame-inner-surface bg-ink/[0.045] p-2 sm:p-3">{children}</div>
 }
 
 /** Белая карточка внутри рабочей области. */
 export function Surface({ children, className = '', as: Tag = 'div' }: { children: ReactNode; className?: string; as?: 'div' | 'section' | 'article' | 'li' }) {
-  return <Tag className={`rounded-2xl bg-white p-3 sm:p-4 ${shadowSoft} ${className}`}>{children}</Tag>
+  return <Tag data-frame className={`rounded-frame bg-white p-3 sm:p-4 ${shadowSoft} ${className}`}>{children}</Tag>
 }
 
 export interface TabDef {
@@ -75,7 +75,7 @@ export function Stat({ label, value, hint, to, attention }: { label: string; val
 
 /** Полоса показателей: белая панель, показатели разделены тонкими линиями. */
 export function StatStrip({ children }: { children: ReactNode }) {
-  return <div className={`grid grid-cols-2 gap-1 rounded-2xl bg-white p-1 sm:p-1.5 lg:grid-cols-4 lg:divide-x lg:divide-ink/10 lg:gap-0 ${shadowSoft}`}>{children}</div>
+  return <div data-frame className={`grid grid-cols-2 gap-1 rounded-frame frame-inner-panel bg-white p-1 sm:p-1.5 lg:grid-cols-4 lg:divide-x lg:divide-ink/10 lg:gap-0 ${shadowSoft}`}>{children}</div>
 }
 
 /** Заголовок блока внутри вкладки: уровень 2 (название) и тихая подпись справа или под ним (уровень 3). */

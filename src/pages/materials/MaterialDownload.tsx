@@ -50,7 +50,7 @@ export default function MaterialDownload() {
     <div>
       <PageHero eyebrow="Маркетплейс" title="Ваш материал" />
       <section className="container-page pb-16">
-        <div className="glass mx-auto max-w-xl rounded-2xl p-8 text-center">
+        <div data-frame className="glass mx-auto max-w-xl rounded-frame p-8 text-center">
           {info.state === 'loading' && <p className="text-sm text-ink/60">Проверяем ссылку…</p>}
 
           {info.state === 'ready' && (

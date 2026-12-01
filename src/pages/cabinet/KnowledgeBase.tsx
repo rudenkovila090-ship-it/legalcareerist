@@ -33,7 +33,7 @@ function Locked({ status }: { status?: string }) {
   const ended = status === 'ended'
   return (
     <div className="container-page py-14">
-      <div className="glass mx-auto max-w-xl rounded-2xl p-8 text-center">
+      <div data-frame className="glass mx-auto max-w-xl rounded-frame p-8 text-center">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-ink/[0.06] text-ink/70">{cabinetIcon.lock}</div>
         <h1 className="mt-4 text-xl font-semibold">База знаний — для резидентов сообщества</h1>
         <p className="mt-2 text-sm text-ink/70">
@@ -176,7 +176,7 @@ function Workspace({ data, pageId, current, marks }: { data: KbIndex; pageId: st
 
   return (
     <div className="ym-hide-content space-y-4">
-      <section aria-label="Фильтры базы знаний" className="rounded-2xl bg-ink/[0.045] p-3 sm:p-4">
+      <section data-frame aria-label="Фильтры базы знаний" className="rounded-frame bg-ink/[0.045] p-3 sm:p-4">
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <label className="text-xs font-medium text-ink/60">Поиск по названию<input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Название материала" className="mt-1 w-full rounded-xl border border-ink/10 bg-white px-3 py-2.5 text-sm" /></label>
           <label className="text-xs font-medium text-ink/60">Раздел<select value={category} onChange={(e) => setCategory(e.target.value)} className="mt-1 w-full rounded-xl border border-ink/10 bg-white px-3 py-2.5 text-sm"><option value="">Все разделы</option>{folders.map((n) => <option key={n.id} value={n.id}>{n.title}</option>)}</select></label>
@@ -185,7 +185,7 @@ function Workspace({ data, pageId, current, marks }: { data: KbIndex; pageId: st
         </div>
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink/55"><span>Найдено: {results.length}</span><div className="flex gap-4"><button type="button" onClick={() => { setQuery(''); setCategory(''); setView('all'); setSort('default') }} className="underline underline-offset-2">Сбросить фильтры</button><button type="button" onClick={() => setPaletteOpen(true)} className="font-semibold text-ink">Поиск по тексту · Ctrl K</button></div></div>
         <div className="mt-3 grid max-h-52 gap-2 overflow-y-auto sm:grid-cols-2" aria-label="Материалы базы знаний">
-          {results.map((n) => <Link key={n.id} to={kbHref(n.id)} aria-current={n.id === pageId ? 'page' : undefined} className={`flex min-w-0 items-center justify-between gap-2 rounded-xl border p-3 text-sm ${n.id === pageId ? 'border-ink bg-ink text-white' : 'border-ink/10 bg-white hover:border-ink/30'}`}><span>{n.title}</span>{marks.read.has(n.id) && <span aria-label="Прочитано">✓</span>}</Link>)}
+          {results.map((n) => <Link key={n.id} to={kbHref(n.id)} aria-current={n.id === pageId ? 'page' : undefined} className={`flex min-w-0 items-center justify-between gap-2 rounded-lg border p-3 text-sm ${n.id === pageId ? 'border-ink bg-ink text-white' : 'border-ink/10 bg-white hover:border-ink/30'}`}><span>{n.title}</span>{marks.read.has(n.id) && <span aria-label="Прочитано">✓</span>}</Link>)}
           {!empty && !results.length && <p className="p-3 text-sm text-ink/60">Материалов по этим фильтрам нет.</p>}
         </div>
         {admin && <p className="mt-3 text-xs text-ink/50">Черновики видны только администраторам.</p>}
@@ -233,7 +233,7 @@ function PageSkeleton() {
 
 function EmptyBase({ admin }: { admin: boolean }) {
   return (
-    <div className="glass mx-auto max-w-xl rounded-2xl p-8 text-center">
+    <div data-frame className="glass mx-auto max-w-xl rounded-frame p-8 text-center">
       <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-ink/[0.06] text-ink/70"><KbIcon name="book" className="h-6 w-6" /></div>
       <h1 className="mt-4 text-xl font-semibold">База знаний наполняется</h1>
       <p className="mt-2 text-sm text-ink/70">Материалы по карьере юриста появятся здесь, как только будут готовы. Мы сообщим в сообществе.</p>

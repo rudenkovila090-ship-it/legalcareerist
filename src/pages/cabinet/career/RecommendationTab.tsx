@@ -43,7 +43,7 @@ function Request({ r, onCancel }: { r: RecommendationRequest; onCancel: (id: str
   }
 
   return (
-    <li className={`rounded-xl p-3 ${r.status === 'ready' ? 'bg-amber-50 ring-2 ring-amber-300' : 'bg-ink/[0.03]'}`}>
+    <li data-frame className={`rounded-frame p-3 ${r.status === 'ready' ? 'bg-amber-50 ring-2 ring-amber-300' : 'bg-ink/[0.03]'}`}>
       <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
         <div className="min-w-0">
           <h3 className="text-[13px] font-bold leading-snug">{r.target}{r.company ? ` · ${r.company}` : ''}</h3>
@@ -58,7 +58,7 @@ function Request({ r, onCancel }: { r: RecommendationRequest; onCancel: (id: str
       )}
       {declined && <p className="mt-2 text-xs text-ink/60">Рекомендацию подготовить не получилось. Уточнить причину можно в поддержке: «Аккаунт → Поддержка».</p>}
       {r.status === 'ready' && r.result && (
-        <div className="mt-3 rounded-xl bg-white p-3">
+        <div className="mt-3 rounded-lg bg-white p-3">
           <div className="mb-1 text-[10px] font-bold uppercase tracking-wider text-amber-900">Рекомендация от «Карьерного юриста» · {relativeTime(r.readyAt ?? r.updatedAt)}</div>
           <p className="whitespace-pre-wrap break-words text-[13px] leading-relaxed">{r.result}</p>
           <div className="mt-2.5 flex flex-wrap items-center gap-2">
@@ -135,7 +135,7 @@ export default function RecommendationTab({ career }: { career: CareerHandle }) 
   return (
     <div className="grid grid-cols-[minmax(0,1fr)] gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.1fr)]">
       <div className="space-y-2">
-        <section className="relative overflow-hidden rounded-2xl bg-ink p-4 text-white">
+        <section data-frame className="relative overflow-hidden rounded-frame bg-ink p-4 text-white">
           <span className="pointer-events-none absolute -right-8 -top-10 h-32 w-32 rounded-full bg-white/[0.06]" aria-hidden="true" />
           <div className="relative">
             <div className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-white/60">
@@ -175,7 +175,7 @@ export default function RecommendationTab({ career }: { career: CareerHandle }) 
               <label htmlFor="rec-focus" className={label}>Что подчеркнуть <span className="font-normal text-ink/40">по желанию</span></label>
               <textarea id="rec-focus" value={focus} onChange={(e) => setFocus(e.target.value.slice(0, 1200))} rows={3} placeholder="Ваш опыт, сильные стороны, проекты, о которых стоит упомянуть" className={field} />
             </div>
-            <div className="rounded-xl bg-ink/[0.04] p-3">
+            <div data-frame className="rounded-frame bg-ink/[0.04] p-3">
               <p className="mb-2 text-xs text-ink/60">Чтобы обработать запрос, нужно согласие на использование ваших данных.</p>
               <ConsentCheck marketing={false} />
             </div>

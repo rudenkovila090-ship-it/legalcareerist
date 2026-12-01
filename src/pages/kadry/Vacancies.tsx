@@ -59,7 +59,7 @@ export default function Vacancies() {
         {/* Схема Two Column: фильтры слева (на телефоне сворачиваются), список справа. Колонка фильтров поднята над списком (z-20 в TwoColumn),
             иначе раскрывающиеся списки отраслей и образования оказывались бы под карточками вакансий. */}
         <TwoColumn asideWidth="sm" collapseLabel="Фильтры" aside={
-        <div className="glass space-y-2 rounded-xl p-2.5">
+        <div data-frame className="glass space-y-2 rounded-frame p-2.5">
           <div className="grid gap-1.5 [&_input]:w-full [&_select]:w-full [&>*]:min-w-0">
             <select aria-label="Направление"
               value={spec}

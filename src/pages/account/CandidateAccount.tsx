@@ -423,7 +423,7 @@ export default function CandidateAccount() {
               <p className="mb-4 text-sm text-ink/60">4 шага от регистрации до общения с работодателем.</p>
               <ol className="grid gap-4 sm:grid-cols-2">
                 {howItWorksSteps.map((step, i) => (
-                  <li key={step.title} className="glass rounded-xl p-5">
+                  <li data-frame key={step.title} className="glass rounded-frame p-5">
                     <div className="flex items-center gap-3">
                       <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink/[0.08] text-sm font-semibold text-ink">
                         {i + 1}
@@ -439,7 +439,7 @@ export default function CandidateAccount() {
 
           {section === 'profile' && (
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className="glass rounded-xl p-5 sm:col-span-2">
+              <div data-frame className="glass rounded-frame p-5 sm:col-span-2">
                 <div className="text-sm text-ink/50">Роли аккаунта</div>
                 <div className="mt-2 flex flex-wrap gap-2">
                   {displayRoles.map((r) => {
@@ -465,7 +465,7 @@ export default function CandidateAccount() {
                 </Link>
               </div>
 
-              <div className="glass rounded-xl p-5">
+              <div data-frame className="glass rounded-frame p-5">
                 <div className="text-sm text-ink/50">Контакты</div>
                 <div className="mt-2 space-y-1.5">
                   {(
@@ -505,7 +505,7 @@ export default function CandidateAccount() {
                 </div>
               </div>
 
-              <div className="glass rounded-xl p-5">
+              <div data-frame className="glass rounded-frame p-5">
                 <div className="text-sm text-ink/50">Специализация</div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {demoUser.industry.map((i) => <IndustryTag key={i} id={i} />)}
@@ -561,7 +561,7 @@ export default function CandidateAccount() {
                           reviewSentIds.has(a.id) ? (
                             <p className="mt-2 text-xs font-medium text-emerald-600">Спасибо, отзыв отправлен.</p>
                           ) : reviewingAppId === a.id ? (
-                            <form onSubmit={handleSubmitReview} className="mt-3 grid gap-2 rounded-lg border border-ink/10 p-3">
+                            <form data-frame onSubmit={handleSubmitReview} className="mt-3 grid gap-2 rounded-frame border border-ink/10 p-3">
                               <div className="flex items-center gap-3">
                                 <div className="flex gap-1">
                                   {[1, 2, 3, 4, 5].map((n) => (
@@ -607,7 +607,7 @@ export default function CandidateAccount() {
                 <section>
                   <div className="grid gap-4 sm:grid-cols-2">
                     {(workTab === 'recommended' ? recommendedVacancies : favoriteVacancies).map((v) => (
-                      <div key={v.id} className="glass flex flex-col rounded-xl p-5">
+                      <div data-frame key={v.id} className="glass flex flex-col rounded-frame p-5">
                         <div className="flex items-start justify-between gap-2">
                           <Link to={`/vacancies/${v.slug}`} className="font-semibold text-ink hover:underline">{v.title}</Link>
                           <button
@@ -648,7 +648,7 @@ export default function CandidateAccount() {
                   {/* Резюме — конструктор (лимит генераций) + загрузка готового файла */}
                   <section>
                     <h2 className="mb-3 text-lg font-semibold">Резюме</h2>
-                    <div className="glass rounded-xl p-5">
+                    <div data-frame className="glass rounded-frame p-5">
                       <div className="flex flex-wrap items-center justify-between gap-4">
                         <div>
                           <div className="text-sm font-semibold text-ink">Конструктор резюме</div>
@@ -745,7 +745,7 @@ export default function CandidateAccount() {
                       см. data/consultationServices.ts / /kadry/candidates/consultation). */}
                   <section>
                     <h2 className="mb-3 text-lg font-semibold">Заказать резюме</h2>
-                    <div className="glass rounded-xl p-5">
+                    <div data-frame className="glass rounded-frame p-5">
                       <p className="text-sm text-ink/60">Не хотите собирать резюме сами — закажите у карьерного консультанта «Карьерного юриста».</p>
                       <div className="mt-3 grid gap-2 sm:grid-cols-3">
                         {featuredConsultationIds.map((id) => {
@@ -771,7 +771,7 @@ export default function CandidateAccount() {
                   <section>
                     <h2 className="mb-3 text-lg font-semibold">Тестирование</h2>
                     <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="glass flex flex-col rounded-xl p-5">
+                      <div data-frame className="glass flex flex-col rounded-frame p-5">
                         <div className="text-sm font-semibold text-ink">Проверка навыков по направлению</div>
                         <p className="mt-1 text-sm text-ink/60">{skillQuestions.length} вопросов — результат в процентах, виден работодателю в отклике.</p>
                         <div className="flex-1" />
@@ -792,7 +792,7 @@ export default function CandidateAccount() {
                         )}
                       </div>
 
-                      <div className="glass flex flex-col rounded-xl p-5">
+                      <div data-frame className="glass flex flex-col rounded-frame p-5">
                         <div className="text-sm font-semibold text-ink">Проверка софт-скиллов</div>
                         <p className="mt-1 text-sm text-ink/60">{softSkillStatements.length} утверждений по шкале — коммуникация, стрессоустойчивость и другое.</p>
                         <div className="flex-1" />
@@ -957,7 +957,7 @@ export default function CandidateAccount() {
             <div className="space-y-6">
               <section>
                 <h2 className="mb-3 text-lg font-semibold">Настройки</h2>
-                <div className="glass rounded-xl p-5">
+                <div data-frame className="glass rounded-frame p-5">
                   <p className="text-sm text-ink/60">Демо-настройки интерфейса — не влияют на реальный вид сайта, показывают механику раздела.</p>
                   <form onSubmit={handleSaveSettings} className="mt-4 space-y-4">
                     <label className="flex items-center justify-between gap-3">
@@ -978,7 +978,7 @@ export default function CandidateAccount() {
 
               <section>
                 <h2 className="mb-3 text-lg font-semibold">Пароль и аккаунт</h2>
-                <div className="glass rounded-xl p-5">
+                <div data-frame className="glass rounded-frame p-5">
                   <form onSubmit={handleChangePassword} className="grid gap-3 sm:max-w-sm">
                     <div className="text-sm font-semibold text-ink">Сменить пароль</div>
                     <input aria-label="Текущий пароль"
@@ -1015,7 +1015,7 @@ export default function CandidateAccount() {
             <div className="space-y-6">
               <section>
                 <h2 className="mb-3 text-lg font-semibold">Безопасность</h2>
-                <div className="glass rounded-xl p-5">
+                <div data-frame className="glass rounded-frame p-5">
                   <label className="flex items-center justify-between gap-3">
                     <span className="text-sm">Дополнительная защита устройства (2FA)</span>
                     <input type="checkbox" checked={twoFactor} onChange={(e) => setTwoFactor(e.target.checked)} className="h-4 w-4" />
@@ -1025,7 +1025,7 @@ export default function CandidateAccount() {
 
               <section>
                 <h2 className="mb-3 text-lg font-semibold">Поддержка</h2>
-                <div className="glass rounded-xl p-5">
+                <div data-frame className="glass rounded-frame p-5">
                   <p className="text-sm text-ink/60">Вопрос по кабинету или заявке — напишите нам, ответим в ближайшее время.</p>
                   <Link to="/kadry/contacts" className="mt-3 inline-block rounded-full border border-ink/15 px-5 py-2.5 text-sm font-semibold text-ink/70 hover:border-ink/40 hover:text-ink">
                     Написать в поддержку
@@ -1092,7 +1092,7 @@ export default function CandidateAccount() {
           className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 p-0 sm:items-center sm:p-4"
           onClick={(e) => { if (e.target === e.currentTarget) setSkillModalOpen(false) }}
         >
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-6 text-ink sm:rounded-2xl sm:p-8">
+          <div data-frame className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-frame bg-white p-6 text-ink sm:rounded-frame sm:p-8">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-semibold">Проверка навыков</h3>
               <button type="button" onClick={() => setSkillModalOpen(false)} className="text-ink/40 hover:text-ink" aria-label="Закрыть">✕</button>
@@ -1150,7 +1150,7 @@ export default function CandidateAccount() {
           className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 p-0 sm:items-center sm:p-4"
           onClick={(e) => { if (e.target === e.currentTarget) setSoftModalOpen(false) }}
         >
-          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-2xl bg-white p-6 text-ink sm:rounded-2xl sm:p-8">
+          <div data-frame className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-t-frame bg-white p-6 text-ink sm:rounded-frame sm:p-8">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-semibold">Проверка софт-скиллов</h3>
               <button type="button" onClick={() => setSoftModalOpen(false)} className="text-ink/40 hover:text-ink" aria-label="Закрыть">✕</button>
@@ -1202,7 +1202,7 @@ export default function CandidateAccount() {
           className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 p-0 sm:items-center sm:p-4"
           onClick={(e) => { if (e.target === e.currentTarget) setBuyingPack(null) }}
         >
-          <div className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-6 text-ink sm:rounded-2xl sm:p-8">
+          <div data-frame className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-t-frame bg-white p-6 text-ink sm:rounded-frame sm:p-8">
             <div className="mb-4 flex items-center justify-between">
               <h3 className="text-lg font-semibold">{buyingPack.count} генераций резюме — {buyingPack.price} ₽</h3>
               <button type="button" onClick={() => setBuyingPack(null)} className="text-ink/40 hover:text-ink" aria-label="Закрыть">✕</button>
@@ -1239,7 +1239,7 @@ export default function CandidateAccount() {
           className="fixed inset-0 z-50 flex items-end justify-center bg-ink/70 p-0 sm:items-center sm:p-4"
           onClick={(e) => { if (e.target === e.currentTarget) setConfirmingDelete(false) }}
         >
-          <div className="w-full max-w-sm rounded-t-2xl bg-white p-6 text-ink sm:rounded-2xl">
+          <div data-frame className="w-full max-w-sm rounded-t-frame bg-white p-6 text-ink sm:rounded-frame">
             <h3 className="text-lg font-semibold">Удалить аккаунт?</h3>
             <p className="mt-2 text-sm text-ink/60">Резюме, отклики и переписка будут недоступны. Это демо-действие — данные останутся в браузере, но роль будет сброшена.</p>
             <div className="mt-4 flex gap-2">

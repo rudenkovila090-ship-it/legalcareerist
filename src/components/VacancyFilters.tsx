@@ -69,7 +69,7 @@ export function IndustryFilter({ value, onChange, compact = false }: { compact?:
     <div ref={ref} className="relative">
       <FilterDropdownButton compact={compact} label="Отрасль компании" count={value.size} open={open} onToggle={() => setOpen((o) => !o)} />
       {open && (
-        <div className="absolute left-0 top-full z-30 mt-1 max-h-72 w-full min-w-0 sm:min-w-[240px] overflow-y-auto rounded-lg border border-ink/15 bg-white p-3 shadow-xl">
+        <div data-frame className="absolute left-0 top-full z-30 mt-1 max-h-72 w-full min-w-0 sm:min-w-[240px] overflow-y-auto rounded-frame border border-ink/15 bg-white p-3 shadow-xl">
           <div className="space-y-2">
             {COMPANY_INDUSTRY_TREE.map((group) => (
               <div key={group.category}>
@@ -118,7 +118,7 @@ export function EducationFilter({ value, onChange, compact = false }: { compact?
     <div ref={ref} className="relative">
       <FilterDropdownButton compact={compact} label="Образование" count={value.size} open={open} onToggle={() => setOpen((o) => !o)} />
       {open && (
-        <div className="absolute left-0 top-full z-30 mt-1 w-full min-w-0 rounded-lg border border-ink/15 bg-white p-3 shadow-xl">
+        <div data-frame className="absolute left-0 top-full z-30 mt-1 w-full min-w-0 rounded-frame border border-ink/15 bg-white p-3 shadow-xl">
           <div className="flex flex-wrap gap-x-4 gap-y-2">
             {EDUCATION_LEVELS.map((e) => (
               <label key={e.id} className="flex items-center gap-2 text-sm text-ink/70">

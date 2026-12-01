@@ -91,7 +91,7 @@ export default function CommunityStory({ items }: { items: StoryItem[] }) {
             <div className="community-story-copy">
               <div className="community-story-panels">
                 {items.map((item, index) => (
-                  <article key={item.label} className={`community-story-panel community-story-panel-${index} ${active === index ? 'is-active' : ''}`} aria-labelledby={`${id}-heading-${index}`} aria-hidden={interactive && active !== index ? true : undefined} inert={interactive && active !== index ? true : undefined}>
+                  <article data-frame key={item.label} className={`community-story-panel community-story-panel-${index} ${active === index ? 'is-active' : ''}`} aria-labelledby={`${id}-heading-${index}`} aria-hidden={interactive && active !== index ? true : undefined} inert={interactive && active !== index ? true : undefined}>
                     <div className="community-story-text">
                       <h2 id={`${id}-heading-${index}`}>{item.label}</h2>
                       <p>{item.text}</p>

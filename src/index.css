@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./styles/nested-radii.css";
 
 /* Шрифты лежат на нашем сервере (public/fonts, лицензия SIL OFL — public/fonts/LICENSE.txt), а не на Google Fonts:
    так при открытии страницы IP посетителя не уходит в Google, и шапка не «прыгает» из-за запасного шрифта, если

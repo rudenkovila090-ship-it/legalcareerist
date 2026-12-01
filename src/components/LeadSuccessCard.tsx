@@ -13,7 +13,7 @@ interface LeadSuccessCardProps {
 // предложение, что произойдет дальше, вместо голого текста "успех".
 export default function LeadSuccessCard({ description, dark, ticket, title = 'Заявка получена' }: LeadSuccessCardProps) {
   return (
-    <div className={`rounded-xl p-6 text-center ${dark ? 'bg-emerald-400/10 text-emerald-200' : 'border border-emerald-200 bg-emerald-50 text-emerald-800'}`}>
+    <div data-frame className={`rounded-frame p-6 text-center ${dark ? 'bg-emerald-400/10 text-emerald-200' : 'border border-emerald-200 bg-emerald-50 text-emerald-800'}`}>
       <div className="mb-3 flex justify-center">
         <span className={`flex h-12 w-12 items-center justify-center rounded-full text-2xl ${dark ? 'bg-emerald-400/15 text-emerald-300' : 'bg-white text-emerald-600'}`}>
           ✓

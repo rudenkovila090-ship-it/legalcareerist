@@ -110,7 +110,7 @@ export default function TariffJoinBlock() {
   }
 
   return (
-    <div className="rounded-2xl border border-ink/10 bg-ink p-6 text-white sm:p-8">
+    <div data-frame className="rounded-frame border border-ink/10 bg-ink p-6 text-white sm:p-8">
       <div className="mb-1 text-sm font-bold uppercase tracking-wide text-gold-light">Присоединиться</div>
       <h3 className="text-xl font-semibold">Выберите и оплатите тариф</h3>
       <p className="mt-2 text-sm text-white/60">
@@ -120,9 +120,9 @@ export default function TariffJoinBlock() {
       <div className="mx-auto mt-6 grid max-w-3xl gap-3 sm:grid-cols-3">
         {tariffs.map((t) => {
           return (
-            <div
+            <div data-frame
               key={t.id}
-              className="glass-dark relative flex min-h-60 flex-col items-center rounded-xl p-5 pt-7 text-center"
+              className="glass-dark relative flex min-h-60 flex-col items-center rounded-frame p-5 pt-7 text-center"
             >
               <div className="text-xs font-medium uppercase tracking-wide text-white/50">Подписка</div>
               <div className="mt-1 text-base font-semibold">{t.period}</div>

@@ -13,7 +13,7 @@ export default function ProfileCard({ user, dash, open, onToggle, children }: {
   const name = user.contact.name || (user.name === user.contact.email || user.name === user.login ? '' : user.name)
   const until = r.status === 'lifetime' ? 'Бессрочный доступ' : r.status === 'active' ? (r.inGrace ? `Отсрочка до ${longDate(r.graceUntil)}` : `Подписка до ${longDate(r.until)}`) : r.status === 'ended' ? `Подписка завершена ${longDate(r.until)}` : 'Подписка не оформлена'
   return (
-    <section aria-label="Профиль и аккаунт" className="rounded-2xl border border-ink/10 bg-white p-3.5 shadow-sm">
+    <section data-frame aria-label="Профиль и аккаунт" className="rounded-frame frame-inner-panel border border-ink/10 bg-white p-3.5 shadow-sm">
       <div className="flex items-center gap-3">
         <Avatar name={name} email={user.contact.email} size="sm" />
         <div className="min-w-0 flex-1">

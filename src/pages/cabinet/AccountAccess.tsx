@@ -111,7 +111,7 @@ export function Landing({ notice, onSignedIn }: { notice?: string; onSignedIn: (
         description="Покупки и билеты, подписка на сообщество, профиль и документы в одном месте. Войдите по почте, которую указывали при покупке: так мы найдем ваши оплаты."
       />
       <div className="container-page grid gap-6 py-12 lg:grid-cols-[1fr_24rem]">
-        <section className="glass h-fit rounded-2xl p-6">
+        <section data-frame className="glass h-fit rounded-frame p-6">
           <h2 className="text-xl font-semibold">Что доступно сейчас</h2>
           <ul className="mt-4 grid gap-x-6 gap-y-2 text-sm text-ink/80 sm:grid-cols-2">
             {ready.map((s) => (
@@ -129,7 +129,7 @@ export function Landing({ notice, onSignedIn }: { notice?: string; onSignedIn: (
         </section>
 
         {/* на телефоне форма выше списка: человек пришёл войти */}
-        <div className="glass order-first h-fit rounded-2xl p-6 lg:order-none">
+        <div data-frame className="glass order-first h-fit rounded-frame p-6 lg:order-none">
           {mode !== 'forgot' && (
             <div className="mb-5 grid grid-cols-2 gap-1 rounded-full bg-ink/[0.06] p-1" role="tablist" aria-label="Вход или регистрация">
               {(['login', 'register'] as const).map((m) => (
@@ -393,7 +393,7 @@ export function ActivatePage({ onSignedIn }: { onSignedIn: (user: CabinetUser) =
     <div>
       <PageHero eyebrow="Личный кабинет" title={info ? (info.purpose === 'reset' ? 'Новый пароль' : 'Задайте пароль') : 'Ссылка из письма'} />
       <div className="container-page py-12">
-        <div className="glass mx-auto max-w-md rounded-2xl p-6">
+        <div data-frame className="glass mx-auto max-w-md rounded-frame p-6">
           {state.state === 'loading' && <p className="text-center text-sm text-ink/50">Проверяем ссылку…</p>}
           {state.state === 'error' && <p className="text-center text-sm text-ink/60">Не получилось связаться с сервером. Обновите страницу через минуту.</p>}
           {state.state === 'invalid' && (
@@ -472,7 +472,7 @@ export function PasswordSection({ user }: { user: CabinetUser }) {
         <p className="mt-4 text-xs text-ink/50">Подписка и билеты находятся по этой почте. Если вы покупали с другого адреса, напишите нам: {SUPPORT_EMAIL}.</p>
       </Card>
 
-      <form onSubmit={handleSubmit} className="glass space-y-4 rounded-2xl p-6">
+      <form data-frame onSubmit={handleSubmit} className="glass space-y-4 rounded-frame p-6">
         <h2 className="text-lg font-semibold">Сменить пароль</h2>
         <input type="text" name="username" value={user.email ?? ''} autoComplete="username" readOnly tabIndex={-1} aria-hidden="true" className="sr-only" />
         <PasswordField value={current} onChange={setCurrent} label="Текущий пароль" autoComplete="current-password" />

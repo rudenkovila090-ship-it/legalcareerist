@@ -118,7 +118,7 @@ export function MyDataSection() {
         {sentAt ? (
           <p role="status" className="mt-4 rounded-lg bg-emerald-50 p-3 text-sm text-emerald-800">Запрос отправлен {longDate(sentAt)} Администратор подтвердит удаление.</p>
         ) : confirm ? (
-          <div className="mt-4 rounded-lg border border-red-200 bg-red-50/50 p-4">
+          <div data-frame className="mt-4 rounded-frame border border-red-200 bg-red-50/50 p-4">
             <p className="text-sm font-medium text-red-700">Вы точно хотите удалить свои данные?</p>
             <div className="mt-3 flex gap-3">
               <button type="button" onClick={sendRequest} disabled={sending} className="rounded-full bg-red-600 px-5 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60">{sending ? 'Отправляем…' : 'Да, удалить'}</button>

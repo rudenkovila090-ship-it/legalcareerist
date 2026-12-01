@@ -24,7 +24,7 @@ export function VacanciesSection() {
   const shown = open.slice(0, SHOWN_VACANCIES)
   if (!shown.length) {
     return (
-      <div className="glass rounded-2xl p-5 text-sm text-ink/70">
+      <div data-frame className="glass rounded-frame p-5 text-sm text-ink/70">
         Открытых вакансий сейчас нет. Новые появятся здесь и в Telegram-боте, мы сообщим в сообществе.
       </div>
     )
@@ -36,7 +36,7 @@ export function VacanciesSection() {
           const format = WORK_FORMATS.find((f) => f.id === v.format)?.label ?? ''
           const salary = salaryText(v)
           return (
-            <Link key={v.id} to={`/vacancies/${v.slug}`} className={`glass flex min-w-0 flex-col gap-1 rounded-xl p-4 ${focusRing}`}>
+            <Link data-frame key={v.id} to={`/vacancies/${v.slug}`} className={`glass flex min-w-0 flex-col gap-1 rounded-frame p-4 ${focusRing}`}>
               <span className="flex items-start justify-between gap-2">
                 <span className="min-w-0 font-semibold leading-snug">{v.title}</span>
                 {v.urgent && <span className="shrink-0 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">срочно</span>}

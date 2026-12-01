@@ -95,11 +95,11 @@ export default function MaterialManager() {
       <h1 className="text-2xl font-semibold tracking-tight">Материалы сайта</h1>
       <p className="mt-2 max-w-2xl text-sm text-ink/65">Выберите PDF на компьютере и нажмите «Загрузить». Файл будет храниться на сервере. Покупатели получают личную ссылку после оплаты.</p>
       <p className="mt-2 text-sm text-ink/65">Копии загруженных версий сохраняются на сервере. Управлять файлами можете только вы.</p>
-      {loadError && <div role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-sm text-red-800">{loadError} <button type="button" onClick={() => void load()} className="underline">Обновить статус</button></div>}
+      {loadError && <div data-frame role="alert" className="mt-5 rounded-frame bg-red-50 p-4 text-sm text-red-800">{loadError} <button type="button" onClick={() => void load()} className="underline">Обновить статус</button></div>}
       {!materials && !loadError && <p className="mt-6 text-sm text-ink/60">Проверяем материалы…</p>}
       <div className="mt-6 space-y-5">
         {materials?.map(material => (
-          <section key={material.slug} className="glass rounded-2xl p-5">
+          <section data-frame key={material.slug} className="glass rounded-frame p-5">
             <h2 className="text-lg font-semibold">{material.title}</h2>
             <p className="mt-1 text-sm text-ink/60">{material.price} ₽</p>
             <p className={`mt-3 text-sm font-medium ${material.current ? 'text-emerald-700' : 'text-amber-800'}`}>
@@ -107,7 +107,7 @@ export default function MaterialManager() {
             </p>
             <label className="mt-4 block text-sm font-medium">
               PDF для «{material.title}»
-              <input key={material.current?.at ?? 'missing'} type="file" accept="application/pdf,.pdf" disabled={Boolean(busy)} onChange={e => setFiles(f => ({ ...f, [material.slug]: e.target.files?.[0] }))} className="mt-2 block w-full max-w-full rounded-xl border border-ink/15 bg-white p-3 text-sm" />
+              <input key={material.current?.at ?? 'missing'} type="file" accept="application/pdf,.pdf" disabled={Boolean(busy)} onChange={e => setFiles(f => ({ ...f, [material.slug]: e.target.files?.[0] }))} className="mt-2 block w-full max-w-full rounded-lg border border-ink/15 bg-white p-3 text-sm" />
             </label>
             <p className="mt-1 text-xs text-ink/50">До 50 МБ. Выбранный файл: {files[material.slug]?.name || 'не выбран'}.</p>
             <button type="button" disabled={!files[material.slug] || Boolean(busy)} onClick={() => void upload(material)} className="mt-3 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white disabled:opacity-50">

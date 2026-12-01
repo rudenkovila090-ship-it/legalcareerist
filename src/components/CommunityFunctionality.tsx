@@ -63,7 +63,7 @@ export default function CommunityFunctionality() {
             <svg className="community-connector-wide" viewBox="0 0 100 160" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M0 40h36v80H0M36 80h58m-8-8 8 8-8 8" /></svg>
             <svg className="community-connector-narrow" viewBox="0 0 300 64" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d="M74 0v26h152V0M150 26v32m-7-7 7 7 7-7" /></svg>
           </div>
-          <figcaption className="rounded-2xl border border-accent/25 bg-gradient-to-br from-accent/[0.08] to-white p-4 sm:p-6">
+          <figcaption data-frame className="rounded-frame border border-accent/25 bg-gradient-to-br from-accent/[0.08] to-white p-4 sm:p-6">
             <h3 className="mb-5 text-center text-sm font-semibold text-ink/70">Возможности кабинета резидента</h3>
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               {platformFeatures.map((feature) => (

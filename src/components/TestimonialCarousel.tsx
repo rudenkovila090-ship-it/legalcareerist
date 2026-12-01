@@ -98,7 +98,7 @@ export default function TestimonialCarousel({ items, dark }: { items: Testimonia
           className="flex snap-x snap-mandatory gap-4 overflow-x-auto overscroll-x-contain pb-2 outline-offset-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {items.map((testimonial, index) => (
-            <figure key={`${testimonial.author}-${index}`} aria-label={`Отзыв: ${testimonial.author}`} className="flex min-h-60 min-w-0 shrink-0 basis-full snap-start flex-col rounded-2xl bg-[#dbe4f5] p-5 sm:basis-[calc((100%_-_1rem)/2)] lg:basis-[calc((100%_-_2rem)/3)]">
+            <figure data-frame key={`${testimonial.author}-${index}`} aria-label={`Отзыв: ${testimonial.author}`} className="flex min-h-60 min-w-0 shrink-0 basis-full snap-start flex-col rounded-frame frame-inner-panel bg-[#dbe4f5] p-5 sm:basis-[calc((100%_-_1rem)/2)] lg:basis-[calc((100%_-_2rem)/3)]">
               <figcaption className="rounded-xl bg-white/70 px-2.5 py-3">
                 <div className="flex items-baseline justify-between gap-2">
                   <div title={testimonial.author} className="min-w-0 truncate text-[13px] font-semibold text-ink lg:text-sm">{testimonial.author}</div>
@@ -115,7 +115,7 @@ export default function TestimonialCarousel({ items, dark }: { items: Testimonia
         </div>
       </div>
 
-      <dialog
+      <dialog data-frame
         ref={dialogRef}
         aria-labelledby={`${id}-dialog-title`}
         onClose={() => setSelected(null)}
@@ -124,7 +124,7 @@ export default function TestimonialCarousel({ items, dark }: { items: Testimonia
           const rect = event.currentTarget.getBoundingClientRect()
           if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) event.currentTarget.close()
         }}
-        className="fixed m-auto max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-2xl overflow-y-auto rounded-2xl bg-white p-6 text-ink shadow-xl backdrop:bg-ink/60 sm:p-8"
+        className="fixed m-auto max-h-[85dvh] w-[calc(100%_-_2rem)] max-w-2xl overflow-y-auto rounded-frame bg-white p-6 text-ink shadow-xl backdrop:bg-ink/60 sm:p-8"
       >
         <div className="mb-5 flex items-start justify-between gap-4">
           <div className="min-w-0 flex-1">

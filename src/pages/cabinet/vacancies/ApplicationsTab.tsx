@@ -111,7 +111,7 @@ export default function ApplicationsTab() {
             {canWithdraw && asking !== a.number && <button type="button" onClick={() => { setAsking(a.number); setError('') }} className={`ml-auto rounded px-2 py-1 text-sm font-medium text-ink/50 hover:text-red-700 ${focusRing}`}>Отозвать отклик</button>}
           </div>
           {asking === a.number && (
-            <div className="mt-4 rounded-2xl bg-ink/[0.04] p-4">
+            <div data-frame className="mt-4 rounded-frame bg-ink/[0.04] p-4">
               <label className="block text-sm font-medium" htmlFor={`why-${a.number}`}>Отозвать отклик? Причину можно не указывать</label>
               <textarea id={`why-${a.number}`} value={reason} onChange={(e) => setReason(e.target.value.slice(0, 300))} rows={2} placeholder="Например: нашел другую работу" className="mt-2 w-full rounded-xl border border-ink/15 bg-white px-3 py-2 text-base placeholder:text-ink/40 focus:border-ink/40 focus:outline-none sm:text-sm" />
               {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}

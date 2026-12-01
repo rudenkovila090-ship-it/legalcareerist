@@ -148,7 +148,7 @@ export default function ReserveTab({ onChanged }: { onChanged: () => void }) {
               </div>
               {closeToEnd && <span className={`rounded-full px-3 py-1 text-xs font-bold ${accent}`}>Скоро срок хранения</span>}
             </div>
-            <div className="mt-5 rounded-2xl bg-white/10 p-4">
+            <div data-frame className="mt-5 rounded-frame bg-white/10 p-4">
               <Facts r={r} now={now} dark />
             </div>
           </Surface>
@@ -185,7 +185,7 @@ export default function ReserveTab({ onChanged }: { onChanged: () => void }) {
               </div>
             </div>
             {!r && (
-              <div className="rounded-2xl bg-ink/[0.04] p-4">
+              <div data-frame className="rounded-frame bg-ink/[0.04] p-4">
                 <p className="mb-3 text-xs text-ink/60">Чтобы хранить ваши данные в резерве, нужно согласие. Хранить будем год, продлить или выйти можно в любой момент.</p>
                 <ConsentCheck marketing={false} />
               </div>
@@ -217,7 +217,7 @@ export default function ReserveTab({ onChanged }: { onChanged: () => void }) {
               {!confirmLeave ? (
                 <button type="button" onClick={() => setConfirmLeave(true)} className={`rounded-full px-4 py-2 text-sm font-medium text-ink/50 hover:text-red-700 ${focusRing}`}>Выйти из резерва</button>
               ) : (
-                <div className="rounded-2xl bg-red-50 p-3 text-sm">
+                <div data-frame className="rounded-frame bg-red-50 p-3 text-sm">
                   <p className="text-red-800">Запись о вас будет удалена сразу. Вступить снова можно в любой момент.</p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <button type="button" onClick={() => void leave()} disabled={busy} className="rounded-full bg-red-600 px-4 py-1.5 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-60">Да, выйти</button>

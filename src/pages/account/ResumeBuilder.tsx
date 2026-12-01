@@ -127,8 +127,8 @@ export default function ResumeBuilder() {
       />
 
       <form onSubmit={handleSubmit} className="container-page grid gap-8 py-10 lg:grid-cols-[2fr_1fr]">
-        <div className="space-y-6">
-          <div className="glass rounded-xl p-6">
+        <div className="min-w-0 space-y-6">
+          <div data-frame className="glass rounded-frame p-6">
             <h2 className="mb-4 font-semibold">1. Контакты</h2>
             <div className="grid gap-3 sm:grid-cols-2">
               <input aria-label="ФИО" value={form.fullName} onChange={(e) => update('fullName', e.target.value)} placeholder="ФИО" required className={inputClass} />
@@ -140,7 +140,7 @@ export default function ResumeBuilder() {
             </div>
           </div>
 
-          <div className="glass rounded-xl p-6">
+          <div data-frame className="glass rounded-frame p-6">
             <h2 className="mb-4 font-semibold">2. Специализация и условия</h2>
             <div className="space-y-4">
               <div>
@@ -153,7 +153,7 @@ export default function ResumeBuilder() {
               </div>
               <div>
                 <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink/50">Уровень</div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {(Object.keys(levelLabel) as CandidateLevel[]).map((l) => (
                     <button
                       key={l}
@@ -187,14 +187,14 @@ export default function ResumeBuilder() {
             </div>
           </div>
 
-          <div className="glass rounded-xl p-6">
+          <div data-frame className="glass rounded-frame frame-inner-form p-6">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-semibold">3. Опыт работы</h2>
               <button type="button" onClick={addExperience} className="text-sm font-medium text-ink underline">+ Добавить место работы</button>
             </div>
             <div className="space-y-4">
               {form.experience.map((exp, i) => (
-                <div key={exp.id} className="rounded-lg border border-ink/10 p-4">
+                <div data-frame key={exp.id} className="rounded-frame border border-ink/10 p-4">
                   <div className="mb-2 flex items-center justify-between">
                     <div className="text-xs font-semibold uppercase tracking-wide text-ink/40">Место работы {i + 1}</div>
                     {form.experience.length > 1 && (
@@ -205,13 +205,13 @@ export default function ResumeBuilder() {
                     <input aria-label="Компания" value={exp.company} onChange={(e) => updateExperience(exp.id, { company: e.target.value })} placeholder="Компания" className={inputClass} />
                     <input aria-label="Должность" value={exp.position} onChange={(e) => updateExperience(exp.id, { position: e.target.value })} placeholder="Должность" className={inputClass} />
                     <input aria-label="Начало" type="month" value={exp.startDate} onChange={(e) => updateExperience(exp.id, { startDate: e.target.value })} placeholder="Начало" className={inputClass} />
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <input
                         type="month"
                         value={exp.current ? '' : exp.endDate}
                         disabled={exp.current}
                         onChange={(e) => updateExperience(exp.id, { endDate: e.target.value })}
-                        className={`${inputClass} flex-1 disabled:opacity-40`}
+                        className={`${inputClass} min-w-36 flex-1 disabled:opacity-40`}
                       />
                       <label className="flex shrink-0 items-center gap-1.5 text-xs text-ink/60">
                         <input type="checkbox" checked={exp.current} onChange={(e) => updateExperience(exp.id, { current: e.target.checked, endDate: '' })} />
@@ -231,14 +231,14 @@ export default function ResumeBuilder() {
             </div>
           </div>
 
-          <div className="glass rounded-xl p-6">
+          <div data-frame className="glass rounded-frame frame-inner-form p-6">
             <div className="mb-4 flex items-center justify-between">
               <h2 className="font-semibold">4. Образование</h2>
               <button type="button" onClick={addEducation} className="text-sm font-medium text-ink underline">+ Добавить</button>
             </div>
             <div className="space-y-4">
               {form.education.map((edu, i) => (
-                <div key={edu.id} className="rounded-lg border border-ink/10 p-4">
+                <div data-frame key={edu.id} className="rounded-frame border border-ink/10 p-4">
                   <div className="mb-2 flex items-center justify-between">
                     <div className="text-xs font-semibold uppercase tracking-wide text-ink/40">Образование {i + 1}</div>
                     {form.education.length > 1 && (
@@ -262,7 +262,7 @@ export default function ResumeBuilder() {
             </div>
           </div>
 
-          <div className="glass rounded-xl p-6">
+          <div data-frame className="glass rounded-frame p-6">
             <h2 className="mb-4 font-semibold">5. Навыки и о себе</h2>
             <div className="mb-3 flex flex-wrap gap-2">
               {form.skills.map((s) => (
@@ -278,7 +278,7 @@ export default function ResumeBuilder() {
                 onChange={(e) => setSkillInput(e.target.value)}
                 onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addSkill() } }}
                 placeholder="Навык — и Enter"
-                className={`${inputClass} flex-1`}
+                className={`${inputClass} min-w-0 flex-1`}
               />
               <button type="button" onClick={addSkill} className="rounded-lg border border-ink/15 px-4 text-sm font-medium text-ink/70 hover:border-ink/40">Добавить</button>
             </div>
@@ -293,7 +293,7 @@ export default function ResumeBuilder() {
         </div>
 
         <aside className="h-fit lg:sticky lg:top-20">
-          <div className="glass-dark rounded-xl p-6 text-white">
+          <div data-frame className="glass-dark rounded-frame p-6 text-white">
             <div className="text-sm font-medium uppercase tracking-wide text-gold-light">Готово?</div>
             <p className="mt-2 text-sm text-white/60">
               Резюме соберется по фирменному шаблону «Карьерного юриста» — с оформлением, которое видно на первый взгляд.
