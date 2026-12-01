@@ -165,7 +165,7 @@ test('website and Telegram agree and a late successful payment restores access',
 })
 
 test('payment confirmation retries only the failed channel and survives sender failure', async () => {
-  const join = { token: 'delivery', tgUserId: '900000001', email: 'delivery@example.invalid', renewalNotices: [{ id: 'payment', botDone: false, mailDone: false }] }
+  const join = { token: 'delivery', paid: true, tgUserId: '900000001', email: 'delivery@example.invalid', payments: [{ kind: 'renewal', orderKey: 'payment', at: now, amount: 690 }], renewalNotices: [{ id: 'payment', amount: 690, paidAt: now, botDone: false, mailDone: false }] }
   const calls = []
   let attempt = 0
   const run = createRenewalDelivery({ list: () => [join], patch: (_token, values) => Object.assign(join, values),
