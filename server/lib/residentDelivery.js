@@ -10,6 +10,9 @@ export function renewalNoticeHoldReason(join, notice, cards, env = process.env) 
   const lifetimeNames = new Set(configured(env.LIFETIME_USERNAMES ?? 'rudenkovrd').map(username))
   if (join.lifetime || (tgId && lifetimeIds.has(tgId)) || (username(join.telegram) && lifetimeNames.has(username(join.telegram))) ||
       (tgId && cards.some(card => card.lifetime && String(card.tgUserId ?? '') === tgId))) return 'lifetime_access'
+  // Old checkout cards may carry the founder's username without a verified Telegram binding.
+  // Hold the conflicting receipt for review; this does not grant lifetime rights to that card.
+  if (username(join.telegram) && cards.some(card => card.lifetime && card.tgUserId && username(card.telegram) === username(join.telegram))) return 'lifetime_identity_review'
   if (!join.paid) return 'unpaid_card'
   if (testOrder(notice.id)) return 'test_payment'
   const amount = Number(notice.amount), at = Number(notice.paidAt)

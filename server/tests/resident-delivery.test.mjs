@@ -29,7 +29,7 @@ test('configured founder and lifetime identities are protected before they open 
   assert.equal(renewalNoticeHoldReason({ ...old, telegram: '@Rudenkovrd' }, n, [old], {}), 'lifetime_access')
 })
 test('a shared email alone does not turn another paying resident into a lifetime founder', () => {
-  const paid = card(), other = card({ token: 'other', tgUserId: '900000012', lifetime: true })
+  const paid = card(), other = card({ token: 'other', tgUserId: '900000012', telegram: 'another_member', lifetime: true })
   assert.equal(renewalNoticeHoldReason(paid, paid.renewalNotices[0], [paid, other], {}), null)
 })
 test('test orders, estimated history and missing or mismatched payments cannot claim a charge', () => {
@@ -61,4 +61,21 @@ test('fully delivered leftover notices are removed without sending a duplicate',
   const c = card(); c.renewalNotices[0].botDone = c.renewalNotices[0].mailDone = true
   await worker([c], async () => { assert.fail('already delivered') })()
   assert.deepEqual(c.renewalNotices, [])
+})
+
+test('legacy founder checkout cards are held by lifetime username even with no Telegram binding or name override', async () => {
+  const lifetime = card({ token: 'lifetime', lifetime: true, telegram: 'rudenkovrd', renewalNotices: [] })
+  for (const tgUserId of [null, '900000099']) {
+    const legacy = card({ tgUserId, telegram: '@Rudenkovrd' }), before = structuredClone(legacy); let sent = 0
+    await worker([legacy, lifetime], async () => { sent++ }, { LIFETIME_USERNAMES: 'another_lifetime_person' })()
+    assert.equal(sent, 0)
+    assert.equal(legacy.renewalNotices[0].heldReason, 'lifetime_identity_review')
+    assert.deepEqual(legacy.payments, before.payments)
+    assert.equal(legacy.lifetime, undefined); assert.equal(legacy.tgUserId, tgUserId)
+  }
+})
+test('an unbound card sharing only the lifetime resident email is not silently treated as that identity', () => {
+  const lifetime = card({ token: 'lifetime', lifetime: true, telegram: 'different_member', renewalNotices: [] })
+  const legacy = card({ tgUserId: null })
+  assert.equal(renewalNoticeHoldReason(legacy, legacy.renewalNotices[0], [legacy, lifetime], {}), null)
 })
