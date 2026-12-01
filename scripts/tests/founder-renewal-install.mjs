@@ -15,7 +15,7 @@ async function scenario(kind) {
   const dir = path.join(root, kind), runtime = path.join(dir, 'runtime'), bin = path.join(dir, 'bin'), moduleFile = path.join(runtime, 'lib/residentDelivery.js')
   const envFile = path.join(runtime, '.env'), dataFile = path.join(runtime, 'data/pending-joins.json'), commands = path.join(dir, 'calls.jsonl')
   write(path.join(runtime, 'index.js'), "import { createRenewalDelivery } from './lib/residentDelivery.js'\n")
-  write(moduleFile, kind === 'unknown' ? '// owner change: do not overwrite\n' : before)
+  write(moduleFile, kind === 'unknown' ? '// owner change: do not overwrite\n' : kind === 'previous-guard' ? execFileSync('git', ['show', 'cdce3d3:server/lib/residentDelivery.js'], { cwd: repo }) : before)
   const initialCode = fs.readFileSync(moduleFile)
   write(envFile, 'PORT=3031\nSMTP_PASS=PRIVATE_TEST_MAIL_PASSWORD\nPRODAMUS_SECRET_KEY=PRIVATE_TEST_PAYMENT_KEY\n')
   const envBefore = fs.readFileSync(envFile)
@@ -37,7 +37,7 @@ if(!['stop','restart'].includes(args[0])||args[1]!=='legalcareerist-api')process
 if(args[0]==='stop'&&${JSON.stringify(kind)}==='env-change')fs.appendFileSync(${JSON.stringify(envFile)},'OWNER_CHANGED=keep-this-change\\n');
 if(args[0]==='stop'&&${JSON.stringify(kind)}==='code-change')fs.appendFileSync(${JSON.stringify(moduleFile)},'\\n// simultaneous operator edit\\n');
 if(args[0]==='restart'&&${JSON.stringify(kind)}==='restart-failure'&&!fs.existsSync(${JSON.stringify(path.join(dir, 'failed-once'))})){fs.writeFileSync(${JSON.stringify(path.join(dir, 'failed-once'))},'1');process.exit(1)}
-if(args[0]==='restart'&&['success','health-failure','restart-failure'].includes(${JSON.stringify(kind)}))fs.writeFileSync(${JSON.stringify(dataFile)},JSON.stringify({newPayment:{amount:690,order:'NEW_PAYMENT_DURING_RESTART'}}));
+if(args[0]==='restart'&&['success','previous-guard','health-failure','restart-failure'].includes(${JSON.stringify(kind)}))fs.writeFileSync(${JSON.stringify(dataFile)},JSON.stringify({newPayment:{amount:690,order:'NEW_PAYMENT_DURING_RESTART'}}));
 `
   write(path.join(bin, 'pm2'), stub); fs.chmodSync(path.join(bin, 'pm2'), 0o700)
   const launch = () => new Promise(resolve => {
@@ -48,7 +48,7 @@ if(args[0]==='restart'&&['success','health-failure','restart-failure'].includes(
   try {
     let result = await launch()
     for (const secret of ['PRIVATE_TEST_MAIL_PASSWORD','PRIVATE_TEST_PAYMENT_KEY','900000011']) assert.equal(result.output.includes(secret), false)
-    if (kind === 'success') {
+    if (['success','previous-guard'].includes(kind)) {
       assert.equal(result.code, 0, result.output); assert.ok(result.output.includes('FOUNDER_RENEWAL_GUARD_INSTALLED'))
       assert.deepEqual(fs.readFileSync(moduleFile), after)
       const earlier = fs.readFileSync(commands, 'utf8'); result = await launch()
@@ -56,7 +56,7 @@ if(args[0]==='restart'&&['success','health-failure','restart-failure'].includes(
       assert.ok(!fs.readFileSync(commands, 'utf8').slice(earlier.length).includes('restart'))
       const backups = fs.readdirSync(path.join(dir, 'backups')); assert.equal(backups.length, 1)
       const backup = path.join(dir, 'backups', backups[0]); assert.equal(fs.statSync(backup).mode & 0o777, 0o700)
-      assert.deepEqual(fs.readFileSync(path.join(backup, 'residentDelivery.js.before')), before)
+      assert.deepEqual(fs.readFileSync(path.join(backup, 'residentDelivery.js.before')), initialCode)
     } else {
       assert.equal(result.code, 1, result.output); assert.ok(result.output.includes('FOUNDER_RENEWAL_GUARD_NOT_INSTALLED'))
       if (kind === 'code-change') assert.equal(fs.readFileSync(moduleFile, 'utf8'), before.toString()+'\n// simultaneous operator edit\n')
@@ -64,7 +64,7 @@ if(args[0]==='restart'&&['success','health-failure','restart-failure'].includes(
       if (['unknown','unhealthy-before','shared-runtime'].includes(kind)) assert.ok(!fs.readFileSync(commands, 'utf8').includes('["stop"'))
       if (['restart-failure','health-failure'].includes(kind)) assert.ok(result.output.includes('priorServiceRecovered=true'), result.output)
     }
-    if (['success','restart-failure','health-failure'].includes(kind)) assert.equal(JSON.parse(fs.readFileSync(dataFile)).newPayment.order, 'NEW_PAYMENT_DURING_RESTART')
+    if (['success','previous-guard','restart-failure','health-failure'].includes(kind)) assert.equal(JSON.parse(fs.readFileSync(dataFile)).newPayment.order, 'NEW_PAYMENT_DURING_RESTART')
     else assert.deepEqual(fs.readFileSync(dataFile), dataBefore)
     if (kind === 'env-change') assert.equal(fs.readFileSync(envFile, 'utf8'), envBefore.toString()+'OWNER_CHANGED=keep-this-change\n')
     else assert.deepEqual(fs.readFileSync(envFile), envBefore)
@@ -72,5 +72,5 @@ if(args[0]==='restart'&&['success','health-failure','restart-failure'].includes(
   } finally { await new Promise(resolve => server.close(resolve)) }
 }
 try {
-  for (const kind of (process.argv.length > 2 ? process.argv.slice(2) : ['success','unknown','restart-failure','health-failure','unhealthy-before','env-change','code-change','shared-runtime'])) await scenario(kind)
+  for (const kind of (process.argv.length > 2 ? process.argv.slice(2) : ['success','previous-guard','unknown','restart-failure','health-failure','unhealthy-before','env-change','code-change','shared-runtime'])) await scenario(kind)
 } finally { fs.rmSync(root, { recursive: true, force: true }) }

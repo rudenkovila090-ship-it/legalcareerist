@@ -14,9 +14,10 @@ for (let i = 2; i < process.argv.length; i += 2) {
 }
 const checkout = path.resolve(flags.get('--checkout') || '/var/www/legalcareerist')
 const backupRoot = path.resolve(flags.get('--backup-root') || '/root/legalcareerist-bot-backups')
-const release = 'cdce3d325a5968c836525a6f4e78fa5a4825f34f'
+const release = '0ea5661a7f376472ffe356c4d07f07c73e2e64c0'
 const originalHash = '5bf126acf9ff2abfaff7d50ce248e0ca6dcc46accf6510f42fa350ccbe71ce02'
-const installedHash = '9bbd7190ba5d930729d3253d8afad0362e49b5f4e6e88cdb5cd0e1b8e13c1655'
+const previousGuardHash = '9bbd7190ba5d930729d3253d8afad0362e49b5f4e6e88cdb5cd0e1b8e13c1655'
+const installedHash = 'e69402041a86491cffb739870d7cb6d275b671da2a1bbf55f73ba971f97857c7'
 const sha = bytes => crypto.createHash('sha256').update(bytes).digest('hex')
 const readHash = file => sha(fs.readFileSync(file))
 const ensure = (condition, code) => { if (!condition) throw Error(code) }
@@ -59,7 +60,7 @@ try {
   moduleFile = path.join(runtime, 'lib/residentDelivery.js')
   ensure(plain(moduleFile), 'PLAIN_DELIVERY_MODULE_REQUIRED')
   previous = fs.readFileSync(moduleFile); previousMode = fs.statSync(moduleFile).mode & 0o777
-  ensure([originalHash, installedHash].includes(sha(previous)), 'UNRECOGNIZED_DELIVERY_MODULE')
+  ensure([originalHash, previousGuardHash, installedHash].includes(sha(previous)), 'UNRECOGNIZED_DELIVERY_MODULE')
 
   // Resolve Node --env-file arguments without shell evaluation or printing credentials.
   const words = value => String(value || '').match(/(?:[^\s"']+|"[^"]*"|'[^']*')+/g)?.map(word => word.replace(/^['"]|['"]$/g, '')) || []
