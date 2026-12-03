@@ -52,6 +52,7 @@ globalThis.fetch=async(input,options={})=>{
  if(updated&&fs.existsSync(path.join(root,'fail-thanks'))&&route.includes('conference-thanks-2026-'))return new Response('WRONG_THANKS');
  if(updated&&fs.existsSync(path.join(root,'fail-rating'))&&route.includes('legal-telegram-rating-2025-'))return new Response('WRONG_RATING');
  if(updated&&fs.existsSync(path.join(root,'fail-alena'))&&route.includes('alena-romanova-'))return new Response('WRONG_PORTRAIT');
+ if(updated&&fs.existsSync(path.join(root,'fail-maria'))&&route.includes('maria-shilovskaya-'))return new Response('WRONG_PORTRAIT');
  if(updated&&fs.existsSync(path.join(root,'fail-jazz-photo'))&&route.includes('advokat-dyavola-'))return new Response('WRONG_JAZZ_PORTRAIT');
  if(updated&&fs.existsSync(path.join(root,'fail-strizh-logo'))&&route.includes('partner-strizh-'))return new Response('WRONG_STRIZH_LOGO');
  if(updated&&fs.existsSync(path.join(root,'fail-advocacy-logo'))&&route.includes('partner-institut-advokatury-'))return new Response('WRONG_ADVOCACY_LOGO');
@@ -82,7 +83,7 @@ globalThis.fetch=async(input,options={})=>{
     assert (first[0]/'index.html').read_text()==oldhtml
     assert json.loads((first[0]/'verified.json').read_text())['faqQuestions']==11
     assert json.loads((first[0]/'verified.json').read_text())['achievementOriginals']==3
-    assert json.loads((first[0]/'verified.json').read_text())['portraitFiles']==7
+    assert json.loads((first[0]/'verified.json').read_text())['portraitFiles']==8
     assert json.loads((first[0]/'verified.json').read_text())['noirOriginalPhotos'][0]['sha256']=='b20aeef1eb725dec0ba6d3a9f409dfcdfbcf2ed66730b7e6ff1d1678317b8be5'
     assert {r['url'] for r in json.loads((first[0]/'verified.json').read_text())['officialPartnerLogos']}=={'https://strizh-legal.ru/','https://legalstudy.ru/'}
     print('PASS: actual reviewed build published, all current JS/CSS and quotes verified, old assets/private data preserved')
@@ -92,7 +93,7 @@ globalThis.fetch=async(input,options={})=>{
     repaired=invoke();assert repaired.returncode==0,repaired.stdout+repaired.stderr
     assert chunk.exists()
     print('PASS: repeat is read-only; missing lazy chunk is repaired despite identical index.html')
-    for flag in ['fail-quote','fail-chunks','fail-image','fail-thanks','fail-rating','fail-alena','fail-jazz-photo','fail-jazz-page','fail-strizh-logo','fail-advocacy-logo']:
+    for flag in ['fail-quote','fail-chunks','fail-image','fail-thanks','fail-rating','fail-alena','fail-maria','fail-jazz-photo','fail-jazz-page','fail-strizh-logo','fail-advocacy-logo']:
         reset();(root/flag).touch()
         failed=invoke();assert failed.returncode==1,failed.stdout+failed.stderr
         assert 'Прежние файлы сайта восстановлены' in failed.stderr

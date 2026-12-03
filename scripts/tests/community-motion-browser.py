@@ -57,7 +57,7 @@ with sync_playwright() as p:
         bounds=track.bounding_box()
         assert 40<=bounds['x']<=81 and bounds['x']+bounds['width']>=width-81,bounds
         count=page.locator('#ambassadors [data-loop-copy="1"] article').count()
-        assert count==8
+        assert count==9
         for i in range(count):
             page.get_by_role('button',name='Следующие амбассадоры',exact=True).click()
             expected=(i+1)%count+1

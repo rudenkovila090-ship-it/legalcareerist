@@ -16,6 +16,7 @@ import alenaPhoto from '../../assets/ambassadors/alena-romanova.png'
 import arinaPhoto from '../../assets/ambassadors/arina-bachina.png'
 import anastasiaPhoto from '../../assets/ambassadors/anastasia-domanova.png'
 import yuliaPhoto from '../../assets/ambassadors/yulia-grankina.png'
+import mariaPhoto from '../../assets/ambassadors/maria-shilovskaya.png'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { tariffs } from '../../data/tariffs'
 import CommunityFooter from './CommunityFooter'
@@ -84,6 +85,7 @@ const ambassadors: Ambassador[] = [
   { id: 6, lastName: 'Бачина', firstName: 'Арина', university: 'МГИМО', photo: arinaPhoto },
   { id: 8, lastName: 'Гранкина', firstName: 'Юлия', role: 'Помощник юриста', photo: yuliaPhoto },
   { id: 9, lastName: 'Дюскина', firstName: 'Анастасия', university: 'МГЮА' },
+  { id: 10, lastName: 'Шиловская', firstName: 'Мария', university: 'МГИМО', photo: mariaPhoto },
 ]
 
 // Мозаичная (пиксельная) карта РФ — сетка квадратов-«блоков», как на
