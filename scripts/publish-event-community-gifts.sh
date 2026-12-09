@@ -4,12 +4,16 @@ set -euo pipefail
 umask 077
 exec </dev/null
 gift_ref=${1:?Укажите коммит обновления}
-[[ "$gift_ref" =~ ^[a-f0-9]{8,40}$ ]] || exit 1
+if [[ ! "$gift_ref" =~ ^[a-f0-9]{7,40}$ ]]; then
+  printf 'EVENT_COMMUNITY_GIFTS_NOT_STARTED: укажите хеш коммита из 7–40 символов.\n' >&2
+  exit 1
+fi
 gift_checkout=${EVENT_GIFT_CHECKOUT:-/var/www/legalcareerist}
 gift_backup=${EVENT_GIFT_BACKUP_ROOT:-/root/legalcareerist-bot-backups}
 mkdir -p "$gift_backup"
 gift_log="$gift_backup/event-community-gifts-20261209-last.log"
 exec > >(tee "$gift_log") 2>&1
+printf 'EVENT_COMMUNITY_GIFTS_STARTING: %s\n' "$gift_ref"
 gift_stage=$(mktemp -d /tmp/event-community-gifts.XXXXXXXX)
 gift_finish() {
   gift_status=$?

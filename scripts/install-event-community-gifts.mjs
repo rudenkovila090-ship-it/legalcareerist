@@ -82,21 +82,31 @@ try{
     run(process.execPath,['--check',staged])
     planned.push({file,relative:entry.path,before,after,mode:before===null?0o644:fs.statSync(file).mode&0o777,owner:before===null?owner:fs.statSync(file)})
   }
-  const campaignFile=path.join(root,'data/community-event-campaigns.json'),campaign=manifest.campaign
-  ensure(!fs.existsSync(path.dirname(campaignFile))||fs.realpathSync(path.dirname(campaignFile))===path.dirname(campaignFile),'PLAIN_DATA_DIRECTORY_REQUIRED')
-  const campaigns=()=>{const bytes=read(campaignFile);if(bytes===null)return{};ensure(plain(campaignFile),'PLAIN_CAMPAIGN_FILE_REQUIRED');const data=JSON.parse(bytes);ensure(data&&typeof data==='object'&&!Array.isArray(data),'CAMPAIGN_STORE_INVALID');return data}
+  // A release may link server/data to persistent storage. Pin the target instead of replacing the link.
+  const dataAlias=path.join(root,'data')
+  ensure(fs.existsSync(dataAlias)&&fs.statSync(dataAlias).isDirectory(),'DATA_DIRECTORY_UNAVAILABLE')
+  const dataRoot=fs.realpathSync(dataAlias),dataIdentity=fs.statSync(dataRoot)
+  const checkDataBinding=()=>{
+    ensure(fs.existsSync(dataAlias)&&fs.realpathSync(dataAlias)===dataRoot,'DATA_DIRECTORY_CHANGED_DURING_INSTALL')
+    const current=fs.statSync(dataRoot)
+    ensure(current.isDirectory()&&current.dev===dataIdentity.dev&&current.ino===dataIdentity.ino,'DATA_DIRECTORY_CHANGED_DURING_INSTALL')
+  }
+  const campaignFile=path.join(dataRoot,'community-event-campaigns.json'),campaign=manifest.campaign
+  const campaigns=()=>{checkDataBinding();ensure(!fs.existsSync(campaignFile)||plain(campaignFile),'PLAIN_CAMPAIGN_FILE_REQUIRED');const bytes=read(campaignFile);if(bytes===null)return{};const data=JSON.parse(bytes);ensure(data&&typeof data==='object'&&!Array.isArray(data),'CAMPAIGN_STORE_INVALID');return data}
+  const writeCampaigns=data=>{checkDataBinding();ensure(!fs.existsSync(campaignFile)||plain(campaignFile),'PLAIN_CAMPAIGN_FILE_REQUIRED');const storageOwner=fs.existsSync(campaignFile)?fs.statSync(campaignFile):dataIdentity;write(campaignFile,JSON.stringify(data,null,2),0o600,storageOwner)}
   const current=campaigns(),existing=current[campaign.id],newCampaign=!existing||existing.installPending===true
   if(existing)for(const key of ['version','code','eventSlug','months','renewalAmount','renewalPlanId'])ensure(existing[key]===campaign[key],'CAMPAIGN_TERMS_CONFLICT')
   ensure(!Object.values(current).some(row=>row.id!==campaign.id&&String(row.code).toUpperCase()===campaign.code),'CAMPAIGN_CODE_CONFLICT')
   const checkUnchanged=()=>{
+    checkDataBinding()
     for(const f of planned)ensure(read(f.file)===(f.written?f.after:f.before),'CODE_CHANGED_DURING_INSTALL')
     for(const [file,hash]of envHashes)ensure(sha(fs.readFileSync(file))===hash,'ENV_CHANGED_DURING_INSTALL')
   }
-  write(path.join(backup,'before.json'),JSON.stringify({at:Date.now(),runtime:root,files:planned.map(f=>({path:f.relative,before:f.before===null?null:sha(f.before),after:sha(f.after)})),campaignExisted:!newCampaign},null,2))
+  write(path.join(backup,'before.json'),JSON.stringify({at:Date.now(),runtime:root,dataDirectory:dataRoot,files:planned.map(f=>({path:f.relative,before:f.before===null?null:sha(f.before),after:sha(f.after)})),campaignExisted:!newCampaign},null,2))
   for(const f of planned)if(f.before!==null)write(path.join(backup,'before',f.relative),f.before)
   checkUnchanged()
   // Stage the new campaign disabled. No recipient can activate until the new API is healthy.
-  if(newCampaign){current[campaign.id]={...campaign,active:false,installPending:true};write(campaignFile,JSON.stringify(current,null,2),0o600,owner)}
+  if(newCampaign){current[campaign.id]={...campaign,active:false,installPending:true};writeCampaigns(current)}
   const changed=planned.filter(f=>f.before!==f.after)
   if(changed.length){
     phase='stop';stopped=true;run('pm2',['stop',app.name]);checkUnchanged()
@@ -106,9 +116,9 @@ try{
   const after=await waitHealthy(true)
   for(const key of ['subscriptionExpiry','automaticProviderCancellation','autoExclude','graceDays','subscriptionAutomation'])ensure(after[key]===previous[key],'UNRELATED_BILLING_SETTING_CHANGED')
   checkUnchanged();phase='enable'
-  if(newCampaign){const latest=campaigns();ensure(latest[campaign.id]?.active===false&&latest[campaign.id]?.installPending===true,'CAMPAIGN_CHANGED_DURING_INSTALL');latest[campaign.id]={...latest[campaign.id],active:true};delete latest[campaign.id].installPending;write(campaignFile,JSON.stringify(latest,null,2),0o600,owner)}
+  if(newCampaign){const latest=campaigns();ensure(latest[campaign.id]?.active===false&&latest[campaign.id]?.installPending===true,'CAMPAIGN_CHANGED_DURING_INSTALL');latest[campaign.id]={...latest[campaign.id],active:true};delete latest[campaign.id].installPending;writeCampaigns(latest)}
   activated=true;stopped=false
-  const summary={version:1,code:campaign.code,enabled:campaigns()[campaign.id].active===true,months:2,starts:'activation',renewalMonthly:500,activationUrl:`https://t.me/${me.result.username}?start=gift_${campaign.code}`,codeBackup:backup,financialHistoryReplaced:false}
+  const summary={version:1,code:campaign.code,enabled:campaigns()[campaign.id].active===true,months:2,starts:'activation',renewalMonthly:500,activationUrl:`https://t.me/${me.result.username}?start=gift_${campaign.code}`,dataDirectory:dataRoot,codeBackup:backup,financialHistoryReplaced:false}
   write(path.join(backup,'installed.json'),JSON.stringify(summary,null,2))
   console.log('EVENT_COMMUNITY_GIFTS_INSTALLED '+JSON.stringify(summary))
 }catch(error){

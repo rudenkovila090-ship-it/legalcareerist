@@ -15,8 +15,9 @@ for(const entry of manifest.files){
   else deployed=fs.readFileSync(path.join(packet,'server',entry.path),'utf8')
   assert.equal(deployed,fs.readFileSync(path.join(repo,'server',entry.path),'utf8'),'deployment package must match tested source: '+entry.path)
 }
-async function scenario(kind){
-  const root=path.join(temp,kind),runtime=path.join(root,'runtime'),bin=path.join(root,'bin'),calls=path.join(root,'calls.jsonl')
+async function scenario(kind,linked=false){
+  const label=(linked?'linked-'+linked+'-':'')+kind
+  const root=path.join(temp,label),runtime=path.join(root,'runtime'),bin=path.join(root,'bin'),calls=path.join(root,'calls.jsonl')
   write(path.join(runtime,'package.json'),'{"type":"module"}')
   const before=[]
   for(const entry of manifest.files){
@@ -26,13 +27,20 @@ async function scenario(kind){
     before.push({file:path.join(runtime,entry.path),bytes})
   }
   if(kind==='unknown-code'){const row=before.find(f=>f.file.endsWith('/lib/prodamus.js'));fs.appendFileSync(row.file,'\n// unrecognized owner change\n');row.bytes=fs.readFileSync(row.file)}
-  const dataFile=path.join(runtime,'data/pending-joins.json'),leads=path.join(runtime,'data/event-leads.json'),grants=path.join(runtime,'data/community-event-redemptions.json'),config=path.join(runtime,'data/community-event-campaigns.json'),envFile=path.join(runtime,'.env')
+  const dataRoot=linked?path.join(root,'persistent data'):path.join(runtime,'data'),dataAlias=path.join(runtime,'data')
+  fs.mkdirSync(dataRoot,{recursive:true})
+  if(linked)fs.symlinkSync(linked==='relative'?path.relative(runtime,dataRoot):dataRoot,dataAlias,'dir')
+  const dataFile=path.join(dataRoot,'pending-joins.json'),leads=path.join(dataRoot,'event-leads.json'),grants=path.join(dataRoot,'community-event-redemptions.json'),config=path.join(dataRoot,'community-event-campaigns.json'),envFile=path.join(runtime,'.env')
   const financial=JSON.stringify({existing:{paid:true,lifetime:true,payments:[{amount:1770,orderKey:'EXISTING_REAL_PAYMENT'}]}})
   write(dataFile,financial);write(leads,JSON.stringify({privateTicket:{email:'private@example.invalid',status:'paid',amount:3990}}));write(grants,JSON.stringify({issued:{telegramId:'900000011',activatedAt:1796828700000,until:1802185500000}}))
   const issued=fs.readFileSync(grants),originalLeads=fs.readFileSync(leads)
-  write(path.join(runtime,'data/prodamus-webhooks.jsonl'),'IMMUTABLE_FINANCIAL_JOURNAL')
+  write(path.join(dataRoot,'prodamus-webhooks.jsonl'),'IMMUTABLE_FINANCIAL_JOURNAL')
   const other={id:'other',code:'OTHER',active:true}
   write(config,JSON.stringify({other,...(kind==='paused'?{[manifest.campaign.id]:{...manifest.campaign,active:false}}:{})}))
+  const originalLink=linked?fs.readlinkSync(dataAlias):null
+  const alternateData=path.join(root,'alternate data')
+  if(kind==='data-link-change'){fs.mkdirSync(alternateData);write(path.join(alternateData,'do-not-touch'),'keep')}
+  if(kind==='dangling-data'){fs.unlinkSync(dataAlias);fs.symlinkSync(path.join(root,'missing data'),dataAlias,'dir')}
   let sawDisabled=false,injected=false
   const server=http.createServer((_req,res)=>{
     const updated=fs.readFileSync(path.join(runtime,'index.js'),'utf8').includes('eventCommunityGifts:1')
@@ -53,6 +61,7 @@ else{
  if(!['stop','restart'].includes(a[0])||a[1]!=='legalcareerist-api')process.exit(2);
  if(a[0]==='restart'&&${JSON.stringify(kind)}==='restart-failure'&&!fs.existsSync(${JSON.stringify(path.join(root,'failed-once'))})){fs.writeFileSync(${JSON.stringify(path.join(root,'failed-once'))},'1');process.exit(1)}
  if(a[0]==='stop'&&${JSON.stringify(kind)}==='env-change'&&!fs.existsSync(${JSON.stringify(path.join(root,'env-change'))})){fs.writeFileSync(${JSON.stringify(path.join(root,'env-change'))},'1');fs.appendFileSync(${JSON.stringify(envFile)},'OWNER_CHANGE=preserve\\n')}
+ if(a[0]==='stop'&&${JSON.stringify(kind)}==='data-link-change'&&!fs.existsSync(${JSON.stringify(path.join(root,'data-change'))})){fs.writeFileSync(${JSON.stringify(path.join(root,'data-change'))},'1');fs.unlinkSync(${JSON.stringify(dataAlias)});fs.symlinkSync(${JSON.stringify(alternateData)},${JSON.stringify(dataAlias)},'dir')}
 }
 `);fs.chmodSync(path.join(bin,'pm2'),0o700)
   const stub=path.join(root,'stub.mjs')
@@ -72,7 +81,8 @@ else{
       assert.equal(result.code,1,result.output)
       for(const row of before)assert.deepEqual(fs.existsSync(row.file)?fs.readFileSync(row.file):null,row.bytes,row.file)
       if(kind==='health-failure'){assert.equal(JSON.parse(fs.readFileSync(dataFile)).newPayment.orderKey,'NEW_PAYMENT_DURING_RESTART');assert.equal(JSON.parse(fs.readFileSync(config))[manifest.campaign.id].active,false)}
-      if(['unknown-code','no-rights','shared-runtime','webhook-missing-updates'].includes(kind))assert.equal(fs.readFileSync(calls,'utf8').includes('["stop"'),false)
+      if(['unknown-code','no-rights','shared-runtime','webhook-missing-updates','dangling-data'].includes(kind))assert.equal(fs.readFileSync(calls,'utf8').includes('["stop"'),false)
+      if(kind==='data-link-change'){assert.ok(result.output.includes('DATA_DIRECTORY_CHANGED_DURING_INSTALL'),result.output);assert.deepEqual(fs.readdirSync(alternateData),['do-not-touch']);assert.equal(fs.realpathSync(dataAlias),alternateData)}
       if(kind==='restart-failure'){
         // A failed first attempt leaves a disabled pending campaign; retry enables it only after health succeeds.
         assert.equal(JSON.parse(fs.readFileSync(config))[manifest.campaign.id].active,false)
@@ -80,12 +90,18 @@ else{
       }
     }
     assert.deepEqual(fs.readFileSync(grants),issued);assert.deepEqual(fs.readFileSync(leads),originalLeads)
-    assert.equal(fs.readFileSync(path.join(runtime,'data/prodamus-webhooks.jsonl'),'utf8'),'IMMUTABLE_FINANCIAL_JOURNAL')
+    assert.equal(fs.readFileSync(path.join(dataRoot,'prodamus-webhooks.jsonl'),'utf8'),'IMMUTABLE_FINANCIAL_JOURNAL')
     if(kind!=='health-failure')assert.equal(fs.readFileSync(dataFile,'utf8'),financial)
     assert.equal(fs.readFileSync(envFile,'utf8'),envText+(kind.startsWith('webhook')?'TELEGRAM_POLLING=0\nTELEGRAM_WEBHOOK_SECRET=PRIVATE_WEBHOOK_SECRET\n':'')+(kind==='env-change'?'OWNER_CHANGE=preserve\n':''))
     assert.deepEqual(JSON.parse(fs.readFileSync(config)).other,other)
     assert.equal(fs.existsSync(path.join(runtime,'.event-community-gifts-install.lock')),false)
-    console.log('PASS event gift installer '+kind+': guarded code and campaign, preserved money/access/env; no messages or charges')
+    if(linked&&!['dangling-data','data-link-change'].includes(kind)){assert.equal(fs.readlinkSync(dataAlias),originalLink);assert.equal(fs.realpathSync(dataAlias),dataRoot)}
+    console.log('PASS event gift installer '+label+': guarded code and campaign, preserved money/access/env; no messages or charges')
   }finally{await new Promise(resolve=>server.close(resolve))}
 }
-try{for(const kind of ['success','paused','unknown-code','restart-failure','health-failure','env-change','no-rights','shared-runtime','webhook','webhook-missing-updates'])await scenario(kind)}finally{fs.rmSync(temp,{recursive:true,force:true})}
+try{
+  for(const kind of ['success','paused','unknown-code','restart-failure','health-failure','env-change','no-rights','shared-runtime','webhook','webhook-missing-updates'])await scenario(kind)
+  await scenario('success','absolute');await scenario('success','relative');await scenario('paused','absolute')
+  await scenario('restart-failure','absolute');await scenario('health-failure','relative')
+  await scenario('data-link-change','absolute');await scenario('dangling-data','absolute')
+}finally{fs.rmSync(temp,{recursive:true,force:true})}
