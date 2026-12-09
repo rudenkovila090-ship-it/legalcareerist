@@ -20,6 +20,7 @@ const automationMode = process.argv.includes('--automation')
 const rescueMode = process.argv.includes('--access-rescue')
 const completionMode = process.argv.includes('--payment-completion')
 const eventTicketsMode = process.argv.includes('--event-tickets')
+const eventGiftsMode = process.argv.includes('--event-gifts')
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'legalcareerist-http-'))
 fs.cpSync(path.join(source, 'lib'), path.join(root, 'lib'), { recursive: true })
 for (const file of ['index.js', 'package.json']) fs.copyFileSync(path.join(source, file), path.join(root, file))
@@ -116,6 +117,10 @@ try {
     const r = await request('/api/prodamus/webhook', { payment_status: 'success', subscription: { id: '2854597' }, sum: '690' }, { sign: 'synthetic-signature' })
     check('missing verification keys reject payment before storage or accepted-event logging', () => { assert.equal(r.status, 503); assert.equal(fs.existsSync(path.join(root, 'data/pending-joins.json')), false); assert.equal(fs.existsSync(path.join(root, 'data/prodamus-webhooks.jsonl')), false) })
     console.log(`${count} missing-key check passed; no outbound provider calls`)
+  } else if (eventGiftsMode) {
+    const {runEventCommunityGifts}=await import('./event-community-gifts-http.mjs')
+    await runEventCommunityGifts({root,request,hook,read,check,wait,pathToFileURL})
+    console.log(`${count} event community gift checks passed; all messages, memberships and payments synthetic`)
   } else if (eventTicketsMode) {
     const {runEventTickets}=await import('./event-ticket-delivery-http.mjs')
     await runEventTickets({root,request,hook,read,check,wait,pathToFileURL})

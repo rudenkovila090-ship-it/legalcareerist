@@ -127,6 +127,16 @@ export function updateBotUser(tgId, fields) {
   return user
 }
 
+/** Pending gift is separate from contact fields: clearing it must actually delete the value. */
+export function setEventGiftPendingCode(tgId, code) {
+  const data = load(), user = data[String(tgId)]
+  if (!user) return null
+  if (typeof code === 'string' && code.length <= 64 && code.trim()) user.eventGiftPendingCode = code
+  else delete user.eventGiftPendingCode
+  save(data)
+  return user
+}
+
 /** Пол, выбранный человеком кнопкой (когда по имени определить не удалось). */
 export function setGender(tgId, gender) {
   const data = load()

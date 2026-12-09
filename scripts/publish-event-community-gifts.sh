@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Run this saved file on the server with the exact release commit as its only argument.
+set -euo pipefail
+umask 077
+exec </dev/null
+gift_ref=${1:?Укажите коммит обновления}
+[[ "$gift_ref" =~ ^[a-f0-9]{8,40}$ ]] || exit 1
+gift_checkout=${EVENT_GIFT_CHECKOUT:-/var/www/legalcareerist}
+gift_backup=${EVENT_GIFT_BACKUP_ROOT:-/root/legalcareerist-bot-backups}
+mkdir -p "$gift_backup"
+gift_log="$gift_backup/event-community-gifts-20261209-last.log"
+exec > >(tee "$gift_log") 2>&1
+gift_stage=$(mktemp -d /tmp/event-community-gifts.XXXXXXXX)
+gift_finish() {
+  gift_status=$?
+  trap - EXIT
+  if ((gift_status == 0)); then rm -rf -- "$gift_stage"; else printf 'Установка не завершена. Журнал: %s\n' "$gift_log"; fi
+  exit "$gift_status"
+}
+trap gift_finish EXIT
+git -C "$gift_checkout" archive --format=tar --output="$gift_stage/release.tar" "$gift_ref" scripts/install-event-community-gifts.mjs scripts/lib/bot-runtime-settings.mjs updates/event-community-gifts
+tar -xf "$gift_stage/release.tar" -C "$gift_stage"
+test -s "$gift_stage/updates/event-community-gifts/manifest.json"
+node "$gift_stage/scripts/install-event-community-gifts.mjs" --backup-root "$gift_backup"

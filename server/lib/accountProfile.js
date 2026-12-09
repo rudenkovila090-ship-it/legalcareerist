@@ -1,3 +1,4 @@
+import { eventGiftAccessAllowed } from './eventGiftPolicy.js'
 import { priceEntitlement, lockedAmount } from './subscriptionPricing.js'
 import { retentionOfferView } from './subscriptionRetention.js'
 import { voluntaryAccessEnd } from './subscriptionCancellation.js'
@@ -30,7 +31,7 @@ const endOf = (j) => paidUntil(j) || 0
 export function residentJoin(tgId, email = '') {
   const mine = myJoins(tgId, email)
   if (!mine.length) return null
-  return mine.find((j) => j.lifetime) ?? [...mine].filter(j=>hasAccess(j)).sort((a,b)=>endOf(b)-endOf(a))[0] ?? [...mine].sort((a, b) => endOf(b) - endOf(a))[0]
+  return mine.find((j) => j.lifetime) ?? [...mine].filter(j=>!j.eventGift&&hasAccess(j)).sort((a,b)=>endOf(b)-endOf(a))[0] ?? [...mine].filter(j=>hasAccess(j)).sort((a,b)=>endOf(b)-endOf(a))[0] ?? [...mine].sort((a, b) => endOf(b) - endOf(a))[0]
 }
 
 export function residentStatus(tgId, now = Date.now(), email = '') {
@@ -39,6 +40,7 @@ export function residentStatus(tgId, now = Date.now(), email = '') {
   if (best.lifetime) {
     return { status: 'lifetime', tariff: best.complimentary ? `Резидент — бессрочно (тариф ${best.complimentary.nominalAmount} ₽)` : 'Основатель — бессрочно', until: best.endsAt ?? null, since: best.startAt ?? best.firstPaidAt ?? best.createdAt, autoRenew: false, cancelled: false, daysLeft: null }
   }
+  if(best.eventGift)return {status:eventGiftAccessAllowed(best,now)?'active':'ended',tariff:'Подарочный доступ после '+(best.subscriptionName?.replace('Подарочный доступ после ','')||'мероприятия'),until:best.eventGift.until,since:best.eventGift.activatedAt,autoRenew:false,cancelled:false,oneTime:true,daysLeft:Math.max(0,Math.ceil((best.eventGift.until-now)/DAY)),accessSource:'event_ticket'}
   if(best.ownerAccess?.active&&hasAccess(best,now))return {status:'active',tariff:best.ownerAccess.source==='owner_roster_20261111'&&['free','ambassador'].includes(best.ownerAccess.kind)?'Бесплатный доступ':'Доступ подтверждён владельцем',until:best.ownerAccess.until??null,since:best.ownerAccess.grantedAt,autoRenew:false,cancelled:false,daysLeft:null,accessSource:'owner',providerSchedule:best.providerSnapshot?.contracts||[]}
   const until = endOf(best) || null
   const active = hasAccess(best, now)
@@ -78,7 +80,7 @@ export function subscriptionDetails(tgId, email = '', now = Date.now()) {
     price: lockedAmount(join, payments.find((p) => p.amount)?.amount ?? tariff?.price ?? null),
     lockedPrice: priceEntitlement(join)?.amount ?? null,
     canRenewLocked: Boolean(priceEntitlement(join)?.subscriptionId && !join.lifetime),
-    canRenewNow: Boolean(!join.lifetime && paidUntil(join) && paidUntil(join) <= now),
+    canRenewNow: Boolean(!join.lifetime && !join.eventGift && paidUntil(join) && paidUntil(join) <= now),
     retentionOffer: retentionOfferView(join, now),
     cancellationEndsAt: voluntaryAccessEnd(join, now),
     period: tariff?.period ?? null,

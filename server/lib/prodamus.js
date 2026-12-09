@@ -75,7 +75,7 @@ const TARIFFS = {
  * можно опознать плательщика, даже если на странице оплаты он изменил
  * телефон или почту.
  */
-export function buildSubscriptionLink({ tariffId, tgUserId, phone, email, urlSuccess, name, telegram, lockedPlan, recoveryToken, promoCode }) {
+export function buildSubscriptionLink({ tariffId, tgUserId, phone, email, urlSuccess, name, telegram, lockedPlan, recoveryToken, promoCode, eventGiftToken }) {
   // lockedPlan is selected from an authenticated resident's history, never from request prices.
   const basePlan = lockedPlan ? { ...TARIFFS[tariffId], subscription: lockedPlan.subscriptionId, label: 'Продление по закреплённой цене', price: lockedPlan.amount } : TARIFFS[tariffId]
   if (!basePlan) throw new Error(`unknown tariff: ${tariffId}`)
@@ -94,6 +94,10 @@ export function buildSubscriptionLink({ tariffId, tgUserId, phone, email, urlSuc
   if (recoveryToken) {
     if (!/^[a-f0-9]{24}$/.test(recoveryToken)) throw Error('invalid_recovery_token')
     data.customer_extra += ` | KY_RESTART:${recoveryToken}`
+  }
+  if (eventGiftToken) {
+    if (!/^[a-f0-9]{24}$/.test(eventGiftToken)) throw Error('invalid_event_gift_token')
+    data.customer_extra += ` | KY_EVENT_GIFT:${eventGiftToken}`
   }
   const code = normalizeCommunityPromo(promoCode)
   if (code) data.customer_extra += ` | KY_PROMO:${code}`

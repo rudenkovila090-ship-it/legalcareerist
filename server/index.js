@@ -80,13 +80,15 @@ import { queuePending, cancelPending, takeDuePending, acknowledgePending, PENDIN
 import { paidUntil, paidPeriodEnded } from './lib/subscriptionAccess.js'
 import { createAccessExpiryWorker, protectedByOtherCard } from './lib/accessExpiry.js'
 import { createRenewalDelivery } from './lib/residentDelivery.js'
+import { createEventCommunityGifts } from './lib/eventCommunityGifts.js'
+import { giftStartCode, normalizeGiftCode, resolveEventGiftPayment } from './lib/eventGiftPolicy.js'
 import { setMaterialFile } from './lib/materialFiles.js'
 import { getMaterialPdf } from './lib/materialPdfs.js'
 import { registerAdminMaterials } from './lib/adminMaterials.js'
 import { issueMaterialLink, resolveMaterialLink, looksLikeLinkToken } from './lib/materialLinks.js'
 import { composeMaterialMail, formatMoscowDateTime as formatMskDateTime, LINK_DAYS } from './lib/materialMail.js'
 import { saveReview, getReviewByPurchase, ratingsSummary, publicReviews, listReviews, getReview, setReviewHidden, reviewText, reviewSignature } from './lib/materialReviews.js'
-import { touchBotUser, ensureBotUser, addTag, giveConsent, setMailingConsent, getBotUser, listBotUsers, countConversation, updateBotUser, setGender } from './lib/botUsers.js'
+import { touchBotUser, ensureBotUser, addTag, giveConsent, setMailingConsent, getBotUser, listBotUsers, countConversation, updateBotUser, setEventGiftPendingCode, setGender } from './lib/botUsers.js'
 import { communityInviteUrl, decideJoinRequest, normalizeCommunityUsername } from './lib/communityInvite.js'
 import { composeSubscriptionMail, composeChargeReminderMail, composeChargeDoneMail, composeChargeFailedMail } from './lib/subscriptionMail.js'
 import { CABINET_KEYBOARD, CHARGE_FAILED_KEYBOARD, chargeDoneText, chargeFailedText } from './lib/residentNotices.js'
@@ -585,7 +587,9 @@ async function handleSubscriptionPayment(body, phone, receivedAt = Date.now()) {
 
   const duplicate = orderKey ? listJoins().find(j => (j.payments || []).some(p => p.orderKey === orderKey)) : null
   const recovery = duplicate ? null : resolveRecoveryPayment(body, listJoins(), paidAt)
-  let match = duplicate ? { join: duplicate, isFirst: false } : recovery || findJoinForPayment({ phone, email, telegram: extra.telegram, tgUserId, profileId, tariffId, orderKey, paidAt })
+  const eventGiftPayment = duplicate ? null : resolveEventGiftPayment(body, listJoins())
+  let match = duplicate ? { join: duplicate, isFirst: false } : eventGiftPayment || recovery || findJoinForPayment({ phone, email, telegram: extra.telegram, tgUserId, profileId, tariffId, orderKey, paidAt })
+  if (eventGiftPayment) { tariffId = '1m'; tariff = TARIFFS['1m'] }
   if (recovery) {
     tariffId = recovery.join.tariffId
     tariff = { ...TARIFFS[tariffId], months: recovery.join.recovery.months }
@@ -621,6 +625,7 @@ async function handleSubscriptionPayment(body, phone, receivedAt = Date.now()) {
   }
 
   const rec = result.record
+  eventCommunityGifts.confirmPayment(rec)
   const paidPromo = communityPromoFromExtra(body.customer_extra)
   if (paidPromo && !rec.promoCode) patchJoin(rec.token, { promoCode: paidPromo, promoSource: 'signed_payment_metadata' })
   const freshRecovery = recovery && !prior?.paid
@@ -3516,7 +3521,48 @@ async function startFlow(chatId, from, startParam) {
   const user = touchBotUser({ ...from, id: from?.id ?? chatId }, startParam)
   ensureLifetimeResident(user)
   if (startParam !== undefined) countConversation(user.id)
-  await sendFlowStep(chatId, user)
+  const giftCode = giftStartCode(startParam)
+  if (giftCode) setEventGiftPendingCode(user.id, normalizeGiftCode(giftCode))
+  await sendFlowStep(chatId, getBotUser(user.id) || user)
+}
+
+function eventGiftReady(user) { return Boolean(user?.consentAt && user.gender && user.mailingConsent !== undefined) }
+async function activateEventGift(chatId,user,code,query) {
+  userFlows.delete(String(chatId))
+  const reply=screen=>query?editOrSend(query,screen):sendTelegramMessage(chatId,screen.text,screen.keyboard)
+  if(!eventGiftReady(user))return reply(flowScreen(user))
+  const result=eventCommunityGifts.activate(code,user)
+  if(result.error){
+    const text=result.error==='paid_ticket_not_linked'?'Чтобы активировать подарок, сначала откройте оплаченный билет Legal Night Jazz 2 в этом Telegram по кнопке из письма с билетом. Затем нажмите «Проверить билет».':result.error==='ticket_already_used'?'Подарок по этому билету уже активирован. Обратитесь в поддержку.':'Этот подарочный код недоступен.'
+    return reply({text,keyboard:[[{text:'Проверить билет',callback_data:'eg:activate'}],[{text:'Поддержка',callback_data:'u:support'}]]})
+  }
+  setEventGiftPendingCode(user.id,null)
+  if(result.duplicate)return reply(eventCommunityGifts.screen(user.id))
+  await eventCommunityGifts.process(result.row.id)
+}
+async function handleEventGiftCallback(query) {
+  void ackCallback(query)
+  const id=String(query.from?.id||''),chatId=query.message?.chat?.id
+  if(query.message?.chat?.type!=='private'||id!==String(chatId))return
+  if(isDuplicateTap(query))return
+  const action=String(query.data).split(':')[1]
+  if(action==='admin'){
+    if(id!==String(ADMIN_CHAT_ID)&&!VIEWER_IDS.has(id))return
+    const page=Number(String(query.data).split(':')[2]||0)
+    if(!Number.isInteger(page)||page<0||page>10000)return
+    return editOrSend(query,eventCommunityGifts.report(page))
+  }
+  const user=touchBotUser(query.from)
+  if(action==='activate')return activateEventGift(chatId,user,user.eventGiftPendingCode||'JAZZ2MONTHS',query)
+  if(!user.consentAt)return editOrSend(query,flowScreen(user))
+  if(action==='renew'){
+    const result=await eventCommunityGifts.checkout(id)
+    if(result.url)return editOrSend(query,{text:'Продление доступа — 500 ₽ в месяц. Подписка оформляется на странице Prodamus после вашего подтверждения.',keyboard:[[{text:'Перейти к оплате 500 ₽/мес',url:result.url}],[{text:'Мой доступ',callback_data:'eg:menu'}]]})
+    if(result.screen)return editOrSend(query,result.screen)
+    const text=result.error==='existing_access'?'У вас уже есть действующий доступ. Его срок и условия сохраняются.':result.error==='checkout_unavailable'?'Платёжная ссылка пока недоступна. Попробуйте позже или напишите в поддержку.':'Для подготовки продления нужна проверка действующей подписки. Обратитесь в поддержку.'
+    return editOrSend(query,{text,keyboard:[[{text:'Поддержка',callback_data:'u:support'}],[{text:'Мой доступ',callback_data:'eg:menu'}]]})
+  }
+  return editOrSend(query,eventCommunityGifts.screen(id))
 }
 
 /** Экран следующего незавершённого шага воронки. */
@@ -3528,6 +3574,7 @@ function flowScreen(user) {
 }
 
 async function sendFlowStep(chatId, user) {
+  if (eventGiftReady(user) && user.eventGiftPendingCode) return activateEventGift(chatId, user, user.eventGiftPendingCode)
   const screen = flowScreen(user)
   await sendTelegramMessage(chatId, screen.text, screen.keyboard)
 }
@@ -3660,6 +3707,7 @@ async function handleUserCallback(query) {
   if (action === 'mail0') user = setMailingConsent(query.from.id, false) ?? user
   // Без согласия на обработку ПД остальные кнопки воронки недоступны — показываем нужный шаг.
   if (!user.consentAt) return reply(flowScreen(user))
+  if (eventGiftReady(user) && user.eventGiftPendingCode && ['consent','g','mail1','mail0'].includes(action)) return activateEventGift(chatId,user,user.eventGiftPendingCode,query)
   if (action === 'consent' || action === 'g' || action === 'mail1' || action === 'mail0') return reply(flowScreen(user))
 
   switch (action) {
@@ -3815,6 +3863,7 @@ async function handleResidentCallback(query) {
   }
   const [, action] = String(query.data).split(':')
   if (action !== 'cancelyes') userFlows.delete(String(chatId))
+  if (join.eventGift && ['sub','set','renew','cancel','cancelyes','card'].includes(action)) return editOrSend(query,eventCommunityGifts.screen(chatId))
   if (action === 'site') {
     await sendLinkCode(chatId, null)
     return
@@ -3917,6 +3966,10 @@ async function handleTelegramUpdate(update) {
     console.log('[tg] групповой чат — бот там не отвечает:', update?.message?.chat?.id ?? update?.callback_query?.message?.chat?.id)
     return
   }
+  if (update?.callback_query?.data?.startsWith('eg:')) {
+    await handleEventGiftCallback(update.callback_query)
+    return
+  }
   if (update?.callback_query?.data?.startsWith('u:')) {
     await handleUserCallback(update.callback_query)
     return
@@ -3937,6 +3990,12 @@ async function handleTelegramUpdate(update) {
   if(message?.chat?.type==='private'&&String(message.from?.id)===String(chatId)){communityOnboarding.contact(chatId);afterResponse('newcomer-contact',()=>communityOnboarding.process())}
   const isAdmin = chatId && String(chatId) === String(ADMIN_CHAT_ID)
   const isViewer = chatId && VIEWER_IDS.has(String(chatId))
+  const typedGiftCode = typeof text === 'string' ? text.match(/^\/gift(?:@\w+)?\s+(\S+)$/i)?.[1] || (eventCommunityGifts.campaign(text) ? text : null) : null
+  if (typedGiftCode && message?.chat?.type === 'private' && String(message.from?.id) === String(chatId)) {
+    const actor=touchBotUser(message.from);setEventGiftPendingCode(actor.id,normalizeGiftCode(typedGiftCode))
+    await activateEventGift(chatId,getBotUser(actor.id),typedGiftCode)
+    return
+  }
   // Диагностика: показывает номер чата и то, считает ли бот его админским.
   if (chatId && text === '/id') {
     const nick = String(message.from?.username ?? '').toLowerCase()
@@ -4114,6 +4173,8 @@ async function handleTelegramUpdate(update) {
     }
     const result = await eventTicketDelivery.deliver(lead.number, 'telegram')
     if (result.telegram && !result.telegram.ok) await sendTelegramMessage(chatId, 'Отправка билета пока не подтверждена. Если он не появился, напишите в поддержку: ' + SUPPORT_HANDLE)
+    const ticketUser=getBotUser(chatId)
+    if(ticketUser?.eventGiftPendingCode)await sendFlowStep(chatId,ticketUser)
     return
   }
   // Кнопка «Получить код в боте» в кабинете открывает бота по t.me/бот?start=link
@@ -4390,7 +4451,7 @@ ensureTodo('Личный кабинет покупателя материало�
 console.log(`[prodamus] платёжные страницы — ${payformSummary()}`)
 console.log(`[mail] почта для писем клиентам: ${mailConfigured() ? 'настроена' : 'не настроена (SMTP_HOST/SMTP_USER/SMTP_PASS в server/.env)'}`)
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:fs.existsSync(newcomerQuestPath), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
+app.get('/api/health', (_req, res) => res.json({ ok: true, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:fs.existsSync(newcomerQuestPath), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
 
 const subscriptionOperations = {
   telegram: async (method, body) => {
@@ -4573,6 +4634,21 @@ async function kickAndNotify(join) {
 }
 
 const pendingExpiryPayment = createPendingPaymentGuard({ list: listJoins, file: path.join(import.meta.dirname, 'data/prodamus-webhooks.jsonl'), trustedFrom: Number(process.env.PRODAMUS_LOG_TRUST_FROM) || 0, processing: () => processingProdamus > 0 })
+
+const eventCommunityGifts = createEventCommunityGifts({
+  listTickets:listEventLeads,listJoins,createJoin:createPendingJoin,patchJoin,tag:addTag,inviteUrl:communityInviteUrl,
+  createPaymentLink:params=>createPaymentLink({...params,urlSuccess:`${SITE_URL}/community/success?token=${params.eventGiftToken}`}),
+  pendingPayment:pendingExpiryPayment,membership:chatMembership,
+  remove:async id=>{try{const response=await telegramFetch('banChatMember',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:COMMUNITY_CHAT_ID,user_id:Number(id),revoke_messages:false})});return response.ok&&(await response.json()).ok===true}catch{return false}},
+  releaseBan:id=>unbanForReturn({tgUserId:id}),
+  send:async(row,kind,screen)=>{
+    if(kind==='welcome'&&!await unbanForReturn({tgUserId:row.telegramId}))return false
+    if(kind==='ending'&&getBotUser(row.telegramId)?.mailingConsent!==true)screen={text:`Подарочный доступ после ${row.eventTitle} закончится ${preciseMoscowTime(row.until)}. Условия дальнейшего доступа можно посмотреть в личном кабинете.`,keyboard:[[{text:'Мой доступ',callback_data:'eg:menu'}]]}
+    return sendTelegramMessage(row.telegramId,screen.text,screen.keyboard)
+  },
+})
+setInterval(()=>afterResponse('event-community-gifts',()=>eventCommunityGifts.process()),30000).unref()
+
 const replayProdamus = createProdamusReplay({
   file: path.join(import.meta.dirname, 'data/prodamus-webhooks.jsonl'), trustedFrom: Number(process.env.PRODAMUS_LOG_TRUST_FROM) || 0,
   isApplied: key => Boolean(appliedProdamus.get(key)), appliedKeys: () => new Set(Object.keys(appliedProdamus.load())), processing: () => processingProdamus > 0,
@@ -5079,7 +5155,7 @@ process.on('unhandledRejection', (err) => console.error('[unhandledRejection]', 
 process.on('uncaughtException', (err) => console.error('[uncaughtException]', err))
 
 // Для автотестов: доступ к фоновым задачам без ожидания расписания.
-if (process.env.TEST_HOOKS === '1') globalThis.__hooks = { processEventTicketDelivery: () => eventTicketDelivery.process(), processCommunityOnboarding:()=>communityOnboarding.process(), deliverOwnerPaymentReminders, deliverChargeFailureNotices, synchronizeSubscriptionPayments, deliverAccessClosureNotices, deliverPaymentAdminNotices, runRetentionJob, sendEventReminders, processExpiry, processAccessExpiry, processAutomaticExpiry, processCommunityAdmission: () => communityAdmission.process(), deliverRenewalNotices, sendAccessEndingReminders, processReviewFlow, sendAutoResidentReminders, sendMorningDigest, sendEveningClose, refreshChatMembership, processCampaigns, sendPendingNoticesIfDue }
+if (process.env.TEST_HOOKS === '1') globalThis.__hooks = { processEventCommunityGifts:()=>eventCommunityGifts.process(), processEventTicketDelivery: () => eventTicketDelivery.process(), processCommunityOnboarding:()=>communityOnboarding.process(), deliverOwnerPaymentReminders, deliverChargeFailureNotices, synchronizeSubscriptionPayments, deliverAccessClosureNotices, deliverPaymentAdminNotices, runRetentionJob, sendEventReminders, processExpiry, processAccessExpiry, processAutomaticExpiry, processCommunityAdmission: () => communityAdmission.process(), deliverRenewalNotices, sendAccessEndingReminders, processReviewFlow, sendAutoResidentReminders, sendMorningDigest, sendEveningClose, refreshChatMembership, processCampaigns, sendPendingNoticesIfDue }
 
 const PORT = process.env.PORT || 3001
 ensureBuiltInPromos()

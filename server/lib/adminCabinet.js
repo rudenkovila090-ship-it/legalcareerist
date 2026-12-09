@@ -55,6 +55,7 @@ export const COMMUNITY_KEYBOARD = [
     { text: '📇 Интересовались', callback_data: 'a:s:ilist:community' },
   ],
   [{ text: '⭐ Отзывы и бонусы', callback_data: 'a:x:rvs' }],
+  [{ text: '🎁 Подарки за билеты', callback_data: 'eg:admin:0' }],
   [{ text: '➕ Записать интерес', callback_data: 'a:s:ikind:community' }],
   [{ text: '🧮 Сверка с чатом', callback_data: 'a:x:chataud' }, { text: '🔌 Состояние системы', callback_data: 'a:status' }],
   BACK_ROW,
