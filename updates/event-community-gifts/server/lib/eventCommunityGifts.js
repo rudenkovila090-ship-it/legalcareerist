@@ -1,7 +1,7 @@
 import crypto from 'node:crypto'
 import { createJsonStore } from './jsonStore.js'
 import { hasAccess, preciseMoscowTime } from './subscriptionAccess.js'
-import { EVENT_GIFT_SOURCE, normalizeGiftCode, addGiftMonths, eligibleEventTicket, paidEventTicket } from './eventGiftPolicy.js'
+import { EVENT_GIFT_SOURCE, normalizeGiftCode, addGiftMonths, eligibleEventTicket, giftEventSource } from './eventGiftPolicy.js'
 
 const DAY = 86400000
 const sameUser = (join, id) => String(join.tgUserId || '') === String(id)
@@ -41,12 +41,14 @@ export function createEventCommunityGifts({
     if (previous) { if (!previous.revokedAt) ensureGrant(previous); return { row: previous, duplicate: true } }
     const ticket = eligibleEventTicket(listTickets(), selected, user.id)
     if (!ticket) return { error: 'paid_ticket_not_linked' }
-    if (list().some(row => row.campaignId === selected.id && row.ticketToken === ticket.token)) return { error: 'ticket_already_used' }
+    if (list().some(row => row.campaignId === selected.id && (row.ticketToken === ticket.token || ticket.beneficiaryId&&
+      (row.beneficiaryId===ticket.beneficiaryId||(ticket.beneficiaryTokens||[]).includes(row.ticketToken))))) return { error: 'ticket_already_used' }
     const at = now(), id = crypto.createHash('sha256').update(selected.id+':'+user.id).digest('hex').slice(0,24)
     const row = { id, version: 1, campaignId: selected.id, code: selected.code, eventSlug: selected.eventSlug, eventTitle: selected.eventTitle,
       telegramId: String(user.id), name: [user.firstName,user.lastName].filter(Boolean).join(' ') || ticket.name,
       username: user.username || '', email: ticket.email || '', phone: ticket.phone || '', ticketToken: ticket.token, ticketNumber: ticket.number,
-      activatedAt: at, until: addGiftMonths(at,2), consentAt: user.consentAt, welcomeDone: false, reminderDone: false }
+      activatedAt: at, until: addGiftMonths(at,2), consentAt: user.consentAt, welcomeDone: false, reminderDone: false,
+      ...(ticket.beneficiaryId?{beneficiaryId:ticket.beneficiaryId}:{}),evidenceSource:ticket.kind==='owner_approved_attendee'?'organizer_roster':'paid_ticket' }
     const data = redemptions.load()
     // No await between uniqueness checks and persistence: duplicate clicks cannot restart the clock.
     if (data[id]) return { row: { ...data[id], id }, duplicate: true }
@@ -113,8 +115,8 @@ export function createEventCommunityGifts({
         let row = list().find(row=>row.id===snapshot.id)
         const ticket = ticketOf(row)
         if (!ticket) continue // Missing/corrupt purchase records never trigger a removal.
-        if (!paidEventTicket(ticket,{eventSlug:row.eventSlug}) && !row.revokedAt) {
-          if (!['cancelled','refunded'].includes(ticket.status)) continue
+        if (!giftEventSource(ticket,{eventSlug:row.eventSlug,id:row.campaignId}) && !row.revokedAt) {
+          if (!['cancelled','refunded','revoked'].includes(ticket.status)) continue
           patch(row.id,{revokedAt:now()});const current=grant(row)
           if (current) patchJoin(current.token,{eventGift:{...current.eventGift,revokedAt:now()}})
           row = list().find(row=>row.id===snapshot.id)

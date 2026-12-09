@@ -3,6 +3,7 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 import { EVENT_GIFT_CAMPAIGN } from '../lib/eventGiftPolicy.js'
 import { HmacHelper } from '../lib/hmac.js'
+import { recoveryRequestSignature } from '../lib/subscriptionRecovery.js'
 
 export async function runEventCommunityGifts({root,request,hook,read,check,wait,pathToFileURL}) {
   const start=Date.parse('2026-12-09T18:05:00+03:00'),end=Date.parse('2027-02-09T18:05:00+03:00'),id=900000041,guest=900000042
@@ -31,7 +32,7 @@ export async function runEventCommunityGifts({root,request,hook,read,check,wait,
   consent(id);consent(guest)
   const first=ticket(id)
   await message(id,'/start gift_JAZZ2MONTHS')
-  check('shared promo code cannot grant access before a paid ticket is securely linked',()=>{assert.ok(messages(id,/откройте оплаченный билет/).length);assert.equal(fs.existsSync(path.join(root,'data/community-event-redemptions.json')),false)})
+  check('shared promo code cannot grant access before a paid ticket is securely linked',()=>{assert.ok(messages(id,/откройте свой оплаченный билет/).length);assert.equal(fs.existsSync(path.join(root,'data/community-event-redemptions.json')),false)})
   await message(id,'/start ticket_'+first.token)
   await until(()=>fs.existsSync(path.join(root,'data/community-event-redemptions.json'))&&of(id)?.welcomeDone)
   const original=of(id),gift=joins.listJoins().find(j=>j.eventGift?.redemptionId===original.id)
@@ -76,5 +77,32 @@ export async function runEventCommunityGifts({root,request,hook,read,check,wait,
   check('only a real signed 500-ruble payment records conversion and becomes the active subscription',()=>{assert.equal(r.body.subscription.price,500);assert.equal(r.body.subscription.autoRenew,true);assert.equal(r.body.subscription.status,'active');assert.equal(joins.getJoin(pending.token).payments.length,1);assert.equal(of(id).convertedAt,end+1000);assert.equal(joins.getJoin(gift.token).payments.length,0)})
   await request('/api/prodamus/webhook',payment,{sign:HmacHelper.create(payment,'test-no-real-provider')});await wait(100)
   check('duplicate payment callback cannot duplicate financial history or gift activation',()=>{assert.equal(joins.getJoin(pending.token).payments.length,1);assert.equal(redemptions().length,2)})
+  const rosterFile=path.join(root,'data/community-event-attendees.json'),manual=900000044,personal=900000045
+  const makeRow=(number,usernames)=>({id:'jazz2-sheet-'+number,version:1,campaignId:EVENT_GIFT_CAMPAIGN.id,eventSlug:EVENT_GIFT_CAMPAIGN.eventSlug,approvalSource:'owner_screenshots_20261209',approved:false,installPending:true,approvedAt:start,
+    name:'Synthetic Identical Name',usernames,sourceRows:[number],claimToken:String(number).padStart(24,'0'),linkedTicketTokens:[]})
+  const rows=[makeRow(20,['synthetic_'+manual]),makeRow(29,[])]
+  fs.writeFileSync(rosterFile,JSON.stringify(Object.fromEntries(rows.map(row=>[row.id,row]))))
+  const ticketHistory=fs.readFileSync(path.join(root,'data/event-leads.json'))
+  const operation={purpose:'community-subscription-recovery',issuedAt:end+1000,nonce:'a'.repeat(24),operation:'enable_event_roster',send:false,ids:rows.map(row=>row.id)}
+  r=await request('/api/internal/event-gift-roster',operation)
+  check('organizer approval endpoint rejects unsigned changes',()=>assert.equal(r.status,403))
+  const sentBefore=lines('telegram-calls.jsonl').length
+  r=await request('/api/internal/event-gift-roster',operation,{'X-Recovery-Signature':recoveryRequestSignature(operation,'test-no-real-provider')})
+  check('signed roster enablement does not start free periods or send unsolicited messages',()=>{assert.equal(r.body.approved,2);assert.equal(redemptions().length,2);assert.equal(lines('telegram-calls.jsonl').length,sentBefore)})
+  await message(900000099,'/start guest_'+rows[1].claimToken)
+  check('founder can preview a guest link without consuming the participant invitation',()=>{assert.equal(redemptions().length,2);assert.equal(JSON.parse(fs.readFileSync(rosterFile))[rows[1].id].telegramId,undefined);assert.ok(messages(900000099,/просмотр организатора/).length)})
+  consent(manual);await message(manual,'/gift JAZZ2MONTHS');await until(()=>of(manual)?.welcomeDone)
+  check('owner-approved username gets the common promo without a site payment',()=>{assert.equal(of(manual).evidenceSource,'organizer_roster');assert.equal(of(manual).activatedAt,end+1000);assert.equal(joins.listJoins().find(j=>j.tgUserId===String(manual)).paid,false)})
+  await message(personal,'/start guest_'+rows[1].claimToken)
+  check('private guest invitation remains pending until normal bot consent steps complete',()=>{assert.equal(of(personal),undefined);assert.equal(bot.getBotUser(personal).eventGiftPendingRosterToken,rows[1].claimToken)})
+  await callback(personal,'u:consent');await callback(personal,'u:g:f');await callback(personal,'u:mail0');await until(()=>of(personal)?.welcomeDone)
+  check('identical names stay distinct and a guest without username can activate a personal invitation',()=>{assert.notEqual(of(personal).beneficiaryId,of(manual).beneficiaryId);assert.equal(redemptions().length,4);assert.equal(bot.getBotUser(personal).eventGiftPendingRosterToken,undefined);assert.deepEqual(fs.readFileSync(path.join(root,'data/event-leads.json')),ticketHistory)})
+  await message(900000046,'/start guest_'+rows[1].claimToken)
+  consent(900000046);await message(900000046,'/start guest_'+rows[1].claimToken)
+  check('forwarding a consumed private invitation cannot create a second gift',()=>{assert.equal(of(900000046),undefined);assert.equal(redemptions().length,4)})
+  await callback(personal,'eg:roster:0')
+  check('ordinary members cannot read organizer roster or personal invitation tokens',()=>assert.equal(messages(personal,/Список организатора:/).length,0))
+  await callback(900000099,'eg:roster:0')
+  check('owner can retrieve separate invitations for same-name attendees',()=>{const screen=messages(900000099,/Список организатора:/).at(-1).body.text;assert.ok(screen.includes('guest_'+rows[0].claimToken));assert.ok(screen.includes('guest_'+rows[1].claimToken));assert.ok(screen.includes('строка 20'));assert.ok(screen.includes('строка 29'))})
   r=await request('/api/health');check('health identifies the installed gift mechanism',()=>assert.equal(r.body.eventCommunityGifts,1))
 }

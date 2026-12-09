@@ -22,7 +22,11 @@ gift_finish() {
   exit "$gift_status"
 }
 trap gift_finish EXIT
-git -C "$gift_checkout" archive --format=tar --output="$gift_stage/release.tar" "$gift_ref" scripts/install-event-community-gifts.mjs scripts/lib/bot-runtime-settings.mjs updates/event-community-gifts
+git -C "$gift_checkout" archive --format=tar --output="$gift_stage/release.tar" "$gift_ref" scripts/install-event-community-gifts.mjs scripts/lib/bot-runtime-settings.mjs scripts/lib/event-gift-roster-import.mjs updates/event-community-gifts
 tar -xf "$gift_stage/release.tar" -C "$gift_stage"
 test -s "$gift_stage/updates/event-community-gifts/manifest.json"
-node "$gift_stage/scripts/install-event-community-gifts.mjs" --backup-root "$gift_backup"
+if [[ -n "${2:-}" ]]; then
+  node "$gift_stage/scripts/install-event-community-gifts.mjs" --backup-root "$gift_backup" --roster-key "$2"
+else
+  node "$gift_stage/scripts/install-event-community-gifts.mjs" --backup-root "$gift_backup"
+fi

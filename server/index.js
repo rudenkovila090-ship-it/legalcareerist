@@ -81,6 +81,7 @@ import { paidUntil, paidPeriodEnded } from './lib/subscriptionAccess.js'
 import { createAccessExpiryWorker, protectedByOtherCard } from './lib/accessExpiry.js'
 import { createRenewalDelivery } from './lib/residentDelivery.js'
 import { createEventCommunityGifts } from './lib/eventCommunityGifts.js'
+import { createEventGiftRoster, rosterStartToken } from './lib/eventGiftRoster.js'
 import { giftStartCode, normalizeGiftCode, resolveEventGiftPayment } from './lib/eventGiftPolicy.js'
 import { setMaterialFile } from './lib/materialFiles.js'
 import { getMaterialPdf } from './lib/materialPdfs.js'
@@ -3521,8 +3522,9 @@ async function startFlow(chatId, from, startParam) {
   const user = touchBotUser({ ...from, id: from?.id ?? chatId }, startParam)
   ensureLifetimeResident(user)
   if (startParam !== undefined) countConversation(user.id)
-  const giftCode = giftStartCode(startParam)
-  if (giftCode) setEventGiftPendingCode(user.id, normalizeGiftCode(giftCode))
+  const rosterToken=rosterStartToken(startParam)
+  const giftCode = giftStartCode(startParam)||(rosterToken?'JAZZ2MONTHS':null)
+  if (giftCode) setEventGiftPendingCode(user.id, normalizeGiftCode(giftCode),rosterToken)
   await sendFlowStep(chatId, getBotUser(user.id) || user)
 }
 
@@ -3530,10 +3532,19 @@ function eventGiftReady(user) { return Boolean(user?.consentAt && user.gender &&
 async function activateEventGift(chatId,user,code,query) {
   userFlows.delete(String(chatId))
   const reply=screen=>query?editOrSend(query,screen):sendTelegramMessage(chatId,screen.text,screen.keyboard)
+  if(String(user.id)===String(ADMIN_CHAT_ID)&&user.eventGiftPendingRosterToken){
+    const invited=eventGiftRoster.list().find(row=>row.claimToken===user.eventGiftPendingRosterToken)
+    setEventGiftPendingCode(user.id,null)
+    return reply({text:invited?`Персональное приглашение: ${invited.name}, строка ${(invited.sourceRows||[]).join(', ')}.\n\nЭто просмотр организатора: ссылка не активирована и не привязана к вашему аккаунту. Передайте её участнику. Ваш доступ сохраняется.`:'Персональное приглашение не найдено.',keyboard:[[{text:'Список организатора',callback_data:'eg:roster:0'}]]})
+  }
   if(!eventGiftReady(user))return reply(flowScreen(user))
+  if(eventCommunityGifts.campaign(code)){
+    const approved=eventGiftRoster.claim(user,user.eventGiftPendingRosterToken)
+    if(approved.error)return reply({text:approved.error==='unknown_roster_link'?'Персональная ссылка не найдена. Обратитесь в поддержку.':'Приглашение требует проверки организатором: оно уже связано с другим аккаунтом или недоступно.',keyboard:[[{text:'Поддержка',callback_data:'u:support'}]]})
+  }
   const result=eventCommunityGifts.activate(code,user)
   if(result.error){
-    const text=result.error==='paid_ticket_not_linked'?'Чтобы активировать подарок, сначала откройте оплаченный билет Legal Night Jazz 2 в этом Telegram по кнопке из письма с билетом. Затем нажмите «Проверить билет».':result.error==='ticket_already_used'?'Подарок по этому билету уже активирован. Обратитесь в поддержку.':'Этот подарочный код недоступен.'
+    const text=result.error==='paid_ticket_not_linked'?'Для активации откройте свой оплаченный билет Legal Night Jazz 2 в этом Telegram по кнопке из письма. Если вы внесены в список организатора без Telegram-ника, используйте персональное приглашение от организатора. Затем нажмите «Проверить билет».':result.error==='ticket_already_used'?'Подарок по этому участнику или билету уже активирован. Обратитесь в поддержку.':'Этот подарочный код недоступен.'
     return reply({text,keyboard:[[{text:'Проверить билет',callback_data:'eg:activate'}],[{text:'Поддержка',callback_data:'u:support'}]]})
   }
   setEventGiftPendingCode(user.id,null)
@@ -3546,11 +3557,19 @@ async function handleEventGiftCallback(query) {
   if(query.message?.chat?.type!=='private'||id!==String(chatId))return
   if(isDuplicateTap(query))return
   const action=String(query.data).split(':')[1]
+  if(action==='roster'){
+    if(id!==String(ADMIN_CHAT_ID))return
+    const page=Number(String(query.data).split(':')[2]||0)
+    if(!Number.isInteger(page)||page<0||page>10000)return
+    return editOrSend(query,eventGiftRoster.report(page,BOT_USERNAME))
+  }
   if(action==='admin'){
     if(id!==String(ADMIN_CHAT_ID)&&!VIEWER_IDS.has(id))return
     const page=Number(String(query.data).split(':')[2]||0)
     if(!Number.isInteger(page)||page<0||page>10000)return
-    return editOrSend(query,eventCommunityGifts.report(page))
+    const screen=eventCommunityGifts.report(page)
+    if(id===String(ADMIN_CHAT_ID))screen.keyboard.unshift([{text:'Список организатора и приглашения',callback_data:'eg:roster:0'}])
+    return editOrSend(query,screen)
   }
   const user=touchBotUser(query.from)
   if(action==='activate')return activateEventGift(chatId,user,user.eventGiftPendingCode||'JAZZ2MONTHS',query)
@@ -3574,7 +3593,7 @@ function flowScreen(user) {
 }
 
 async function sendFlowStep(chatId, user) {
-  if (eventGiftReady(user) && user.eventGiftPendingCode) return activateEventGift(chatId, user, user.eventGiftPendingCode)
+  if (user.eventGiftPendingCode && (eventGiftReady(user) || String(user.id)===String(ADMIN_CHAT_ID)&&user.eventGiftPendingRosterToken)) return activateEventGift(chatId, user, user.eventGiftPendingCode)
   const screen = flowScreen(user)
   await sendTelegramMessage(chatId, screen.text, screen.keyboard)
 }
@@ -4451,7 +4470,7 @@ ensureTodo('Личный кабинет покупателя материало�
 console.log(`[prodamus] платёжные страницы — ${payformSummary()}`)
 console.log(`[mail] почта для писем клиентам: ${mailConfigured() ? 'настроена' : 'не настроена (SMTP_HOST/SMTP_USER/SMTP_PASS в server/.env)'}`)
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:fs.existsSync(newcomerQuestPath), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
+app.get('/api/health', (_req, res) => res.json({ ok: true, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:fs.existsSync(newcomerQuestPath), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
 
 const subscriptionOperations = {
   telegram: async (method, body) => {
@@ -4635,8 +4654,9 @@ async function kickAndNotify(join) {
 
 const pendingExpiryPayment = createPendingPaymentGuard({ list: listJoins, file: path.join(import.meta.dirname, 'data/prodamus-webhooks.jsonl'), trustedFrom: Number(process.env.PRODAMUS_LOG_TRUST_FROM) || 0, processing: () => processingProdamus > 0 })
 
+const eventGiftRoster=createEventGiftRoster({redemptions:()=>eventCommunityGifts.list()})
 const eventCommunityGifts = createEventCommunityGifts({
-  listTickets:listEventLeads,listJoins,createJoin:createPendingJoin,patchJoin,tag:addTag,inviteUrl:communityInviteUrl,
+  listTickets:()=>eventGiftRoster.sources(listEventLeads()),listJoins,createJoin:createPendingJoin,patchJoin,tag:addTag,inviteUrl:communityInviteUrl,
   createPaymentLink:params=>createPaymentLink({...params,urlSuccess:`${SITE_URL}/community/success?token=${params.eventGiftToken}`}),
   pendingPayment:pendingExpiryPayment,membership:chatMembership,
   remove:async id=>{try{const response=await telegramFetch('banChatMember',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:COMMUNITY_CHAT_ID,user_id:Number(id),revoke_messages:false})});return response.ok&&(await response.json()).ok===true}catch{return false}},
@@ -4648,6 +4668,12 @@ const eventCommunityGifts = createEventCommunityGifts({
   },
 })
 setInterval(()=>afterResponse('event-community-gifts',()=>eventCommunityGifts.process()),30000).unref()
+app.post('/api/internal/event-gift-roster', (req,res)=>{
+  if(!validRecoveryRequest(req.body,req.headers['x-recovery-signature'],process.env.PRODAMUS_SECRET_KEY))return res.sendStatus(403)
+  if(req.body.operation!=='enable_event_roster'||req.body.send!==false)return res.status(400).json({ok:false,error:'invalid_roster_operation'})
+  try{return res.json({ok:true,...eventGiftRoster.enablePending(req.body.ids)})}
+  catch{return res.status(400).json({ok:false,error:'invalid_roster_selection'})}
+})
 
 const replayProdamus = createProdamusReplay({
   file: path.join(import.meta.dirname, 'data/prodamus-webhooks.jsonl'), trustedFrom: Number(process.env.PRODAMUS_LOG_TRUST_FROM) || 0,

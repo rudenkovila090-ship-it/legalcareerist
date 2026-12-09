@@ -23,8 +23,13 @@ export function eventGiftAccessAllowed(join, now = Date.now()) {
 }
 export const paidEventTicket = (lead, campaign) => lead?.kind === 'registration' && lead.eventSlug === campaign.eventSlug &&
   ['paid', 'attended'].includes(lead.status) && Number(lead.amount) > 0 && !lead.test && !/^TEST[-_:]/i.test(String(lead.paymentRef || ''))
+// Explicit organizer approvals are separate evidence; they are never marked as ticket payments.
+export const giftEventSource = (lead,campaign) => paidEventTicket(lead,campaign)||Boolean(lead?.kind==='owner_approved_attendee'&&lead.eventSlug===campaign.eventSlug&&
+  lead.status==='approved'&&lead.rosterApproval?.version===1&&lead.rosterApproval.campaignId===campaign.id&&
+  lead.rosterApproval.approvalSource==='owner_screenshots_20261209'&&lead.rosterApproval.approved===true&&
+  Number.isFinite(lead.rosterApproval.approvedAt)&&lead.rosterApproval.claimToken===lead.token&&/^[a-f0-9]{24}$/.test(String(lead.token||'')))
 export function eligibleEventTicket(tickets, campaign, telegramId) {
-  return tickets.filter(lead => paidEventTicket(lead, campaign) && String(lead.tgUserId || '') === String(telegramId)).sort((a,b) => a.number - b.number)[0] || null
+  return tickets.filter(lead => giftEventSource(lead, campaign) && String(lead.tgUserId || '') === String(telegramId)).sort((a,b) => (Number(a.number)||Number.MAX_SAFE_INTEGER)-(Number(b.number)||Number.MAX_SAFE_INTEGER))[0] || null
 }
 export function resolveEventGiftPayment(body, joins) {
   const token = String(body.customer_extra || '').split(' | ').find(part => part.startsWith('KY_EVENT_GIFT:'))?.slice(14)
