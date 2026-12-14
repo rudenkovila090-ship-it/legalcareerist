@@ -104,5 +104,13 @@ export async function runEventCommunityGifts({root,request,hook,read,check,wait,
   check('ordinary members cannot read organizer roster or personal invitation tokens',()=>assert.equal(messages(personal,/Список организатора:/).length,0))
   await callback(900000099,'eg:roster:0')
   check('owner can retrieve separate invitations for same-name attendees',()=>{const screen=messages(900000099,/Список организатора:/).at(-1).body.text;assert.ok(screen.includes('guest_'+rows[0].claimToken));assert.ok(screen.includes('guest_'+rows[1].claimToken));assert.ok(screen.includes('строка 20'));assert.ok(screen.includes('строка 29'))})
+  const ambassador=900000047,ambassadorOther=900000048,ambassadorToken=joins.createPendingJoin({name:'Synthetic Ambassador'})
+  joins.patchJoin(ambassadorToken,{status:'active',paid:false,payments:[],ownerAccess:{source:'owner_access_rescue_20261110',active:true,until:null,kind:'ambassador'},ambassadorInvite:{version:1,requestId:'test-once'}})
+  await message(900000099,'/start access_'+ambassadorToken)
+  check('owner preview does not consume ambassador invitation',()=>{assert.equal(joins.getJoin(ambassadorToken).tgUserId,null);assert.ok(messages(900000099,/предварительный просмотр/).length)})
+  await message(ambassador,'/start access_'+ambassadorToken)
+  check('ambassador receives an invitation and indefinite free access without payment',()=>{const j=joins.getJoin(ambassadorToken);assert.equal(String(j.tgUserId),String(ambassador));assert.equal(j.paid,false);assert.deepEqual(j.payments,[]);assert.equal(j.ownerAccess.until,null);assert.ok(messages(ambassador,/подтвердил ваш доступ/).length)})
+  await message(ambassadorOther,'/start access_'+ambassadorToken)
+  check('second Telegram account cannot reuse the ambassador invitation',()=>{assert.equal(String(joins.getJoin(ambassadorToken).tgUserId),String(ambassador));assert.ok(messages(ambassadorOther,/уже привязана к другому/).length)})
   r=await request('/api/health');check('health identifies the installed gift mechanism',()=>assert.equal(r.body.eventCommunityGifts,1))
 }

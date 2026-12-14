@@ -4211,6 +4211,10 @@ async function handleTelegramUpdate(update) {
 
   if (message.from) touchBotUser({ ...message.from, id: message.from.id ?? chatId })
   const existing = getJoin(token)
+  if(existing?.ambassadorInvite?.version===1 && String(chatId)===String(ADMIN_CHAT_ID) && !existing.tgUserId){
+    await sendTelegramMessage(chatId,'Это одноразовое приглашение амбассадора. Вы открыли предварительный просмотр: доступ не активирован и ссылка не привязана к вашему аккаунту. Передайте её получателю.')
+    return
+  }
   if (existing?.tgUserId && String(existing.tgUserId) !== String(chatId)) {
     await sendTelegramMessage(chatId, 'Эта подписка уже привязана к другому Telegram-аккаунту. Для смены аккаунта обратитесь в поддержку.')
     return
@@ -4221,7 +4225,7 @@ async function handleTelegramUpdate(update) {
     return
   }
 
-  if (join.paid) {
+  if (join.paid || (join.ambassadorInvite?.version===1 && join.ownerAccess?.active && hasAccess(join))) {
     await sendInviteLink(chatId, getJoin(token))
   } else {
     await sendTelegramMessage(chatId, 'Ждём подтверждения оплаты от банка — обычно это занимает меньше минуты. Как только оплата пройдёт, здесь появится ссылка на вступление.')
