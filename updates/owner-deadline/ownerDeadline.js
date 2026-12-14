@@ -100,5 +100,9 @@ export function createOwnerDeadline({store=createJsonStore('community-owner-dead
       }
     }finally{running=false}
   }
-  return{enroll,process,rows,reason}
+  function protectsFromGeneric(id){
+    const row=store.get(String(id))
+    return Boolean(row&&['scheduled','review','removing'].includes(row.state))
+  }
+  return{enroll,process,rows,reason,protectsFromGeneric}
 }

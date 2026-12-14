@@ -4621,6 +4621,7 @@ async function kickAndNotify(join) {
   if (fs.existsSync(path.join(import.meta.dirname,'data/community-removals-paused.json'))) return false
   if (communityMaintenanceRunning) return false
   const current = getJoin(join.token)
+  if (current?.tgUserId && ownerDeadline.protectsFromGeneric(current.tgUserId)) return false
   if (!automationState().enabled || current?.ownerAccess?.active || PERMANENT_MEMBER_IDS.includes(String(current?.tgUserId))) return false
   const reconciled=await synchronizeSubscriptionPayments()
   if(!reconciled.ok){await reviewAutomationProblem(current,reconciled.reason);return false}
@@ -4633,7 +4634,7 @@ async function kickAndNotify(join) {
     const data = await response.json()
     return response.ok && data.ok === true
   }
-  if(communityMaintenanceRunning||!automationState().enabled)return false
+  if(communityMaintenanceRunning||!automationState().enabled||ownerDeadline.protectsFromGeneric(current.tgUserId))return false
   if (!current.accessUnbanPending) {
     patchJoin(current.token, { accessUnbanPending: true, removalIntent:{period:paidUntil(current),at:Date.now(),state:'requesting'} })
     if (!await call('banChatMember').catch(()=>false)) return false

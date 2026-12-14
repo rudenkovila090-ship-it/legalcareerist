@@ -1,7 +1,7 @@
 {
   "version": 1,
   "base": "4c8f3a0afeebb0048b8c8029b8df90a9c475e77b",
-  "moduleSha256": "13688b1e218aaeabad1efb3fa69e3389e4285a7b251c0a3be9abb6032467ba9d",
+  "moduleSha256": "adceb67d8440a577e5553f07fe9924934e3bf4ac415a777fb8d414eb7c623cab",
   "edits": [
     [
       "import { prepareRetentionOffer, retentionOfferView, matchingRetentionPayment, createAccessEndingReminders } from './lib/subscriptionRetention.js'\nimport { retentionPlans } from './lib/subscriptionPricing.js'\nimport { resolveRecoveryPayment, createRecoveryService, validRecoveryRequest } from './lib/subscriptionRecovery.js'\nimport { createOffboardingService } from './lib/subscriptionOffboarding.js'\nimport { verifiedChargeFailure, verifiedProviderState, expiryBillingDecision, createPendingPaymentGuard, createExpiryBillingSync, prodamusEventId, createProdamusReplay } from './lib/subscriptionExpirySync.js'\n// Бэкенд-эндпоинт сайта «Карьерный Юрист».\n// 1. POST /api/notify — заявка с сайта → уведомление админу в Telegram.\n",
@@ -22,6 +22,14 @@
     [
       "process.on('uncaughtException', (err) => console.error('[uncaughtException]', err))\n\n// Для автотестов: доступ к фоновым задачам без ожидания расписания.\nif (process.env.TEST_HOOKS === '1') globalThis.__hooks = { processEventCommunityGifts:()=>eventCommunityGifts.process(), processEventTicketDelivery: () => eventTicketDelivery.process(), processCommunityOnboarding:()=>communityOnboarding.process(), deliverOwnerPaymentReminders, deliverChargeFailureNotices, synchronizeSubscriptionPayments, deliverAccessClosureNotices, deliverPaymentAdminNotices, runRetentionJob, sendEventReminders, processExpiry, processAccessExpiry, processAutomaticExpiry, processCommunityAdmission: () => communityAdmission.process(), deliverRenewalNotices, sendAccessEndingReminders, processReviewFlow, sendAutoResidentReminders, sendMorningDigest, sendEveningClose, refreshChatMembership, processCampaigns, sendPendingNoticesIfDue }\n\nconst PORT = process.env.PORT || 3001\nensureBuiltInPromos()\n",
       "process.on('uncaughtException', (err) => console.error('[uncaughtException]', err))\n\n// Для автотестов: доступ к фоновым задачам без ожидания расписания.\nif (process.env.TEST_HOOKS === '1') globalThis.__hooks = { processOwnerDeadline:()=>ownerDeadline.process(), processEventCommunityGifts:()=>eventCommunityGifts.process(), processEventTicketDelivery: () => eventTicketDelivery.process(), processCommunityOnboarding:()=>communityOnboarding.process(), deliverOwnerPaymentReminders, deliverChargeFailureNotices, synchronizeSubscriptionPayments, deliverAccessClosureNotices, deliverPaymentAdminNotices, runRetentionJob, sendEventReminders, processExpiry, processAccessExpiry, processAutomaticExpiry, processCommunityAdmission: () => communityAdmission.process(), deliverRenewalNotices, sendAccessEndingReminders, processReviewFlow, sendAutoResidentReminders, sendMorningDigest, sendEveningClose, refreshChatMembership, processCampaigns, sendPendingNoticesIfDue }\n\nconst PORT = process.env.PORT || 3001\nensureBuiltInPromos()\n"
+    ],
+    [
+      "  const current = getJoin(join.token)\n  if (!automationState().enabled || current?.ownerAccess?.active || PERMANENT_MEMBER_IDS.includes(String(current?.tgUserId))) return false",
+      "  const current = getJoin(join.token)\n  if (current?.tgUserId && ownerDeadline.protectsFromGeneric(current.tgUserId)) return false\n  if (!automationState().enabled || current?.ownerAccess?.active || PERMANENT_MEMBER_IDS.includes(String(current?.tgUserId))) return false"
+    ],
+    [
+      "  if(communityMaintenanceRunning||!automationState().enabled)return false\n  if (!current.accessUnbanPending) {",
+      "  if(communityMaintenanceRunning||!automationState().enabled||ownerDeadline.protectsFromGeneric(current.tgUserId))return false\n  if (!current.accessUnbanPending) {"
     ]
   ]
 }

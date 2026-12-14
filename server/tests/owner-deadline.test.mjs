@@ -29,7 +29,10 @@ test('pending payment, administrator, permanent rights and disabled automation p
 })
 test('absence of evidence of nonpayment cannot trigger removal',async()=>{
  const f=setup();delete f.cards[0].lastChargeFailure;enroll(f);f.time(OWNER_DEADLINE);await f.worker.process();assert.equal(f.calls.length,0);assert.equal(f.worker.rows()[0].result,'nonpayment_unverified');assert.equal(hasAccess(f.cards[1],OWNER_DEADLINE),true)
- f.time(OWNER_DEADLINE+86400000);await f.worker.process();assert.equal(hasAccess(f.cards[1],OWNER_DEADLINE+86400000),false);assert.equal(f.worker.rows()[0].reviewUntil,OWNER_DEADLINE+86400000)
+ f.time(OWNER_DEADLINE+86400000);await f.worker.process();assert.equal(hasAccess(f.cards[1],OWNER_DEADLINE+86400000),false);assert.equal(f.worker.rows()[0].reviewUntil,OWNER_DEADLINE+86400000);assert.equal(f.worker.protectsFromGeneric(id),true)
+})
+test('generic expiry is blocked only while the specific deadline is unresolved',async()=>{
+ const f=setup();assert.equal(f.worker.protectsFromGeneric(id),false);enroll(f);assert.equal(f.worker.protectsFromGeneric(id),true);f.time(OWNER_DEADLINE);await f.worker.process();assert.equal(f.worker.rows()[0].state,'closed');assert.equal(f.worker.protectsFromGeneric(id),false)
 })
 test('ambiguous unknown paid date or an independent gift is held for review',async()=>{
  for(const extra of [{token:'unknown',tgUserId:id,paid:true,status:'active'}, {token:'other',tgUserId:id,eventGift:{},lifetime:true}]){const f=setup();enroll(f);f.cards.push(extra);f.time(OWNER_DEADLINE);await f.worker.process();assert.equal(f.calls.length,0);assert.equal(f.worker.rows()[0].state,'review')}
