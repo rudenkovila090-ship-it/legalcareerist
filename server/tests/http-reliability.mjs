@@ -21,6 +21,7 @@ const rescueMode = process.argv.includes('--access-rescue')
 const completionMode = process.argv.includes('--payment-completion')
 const eventTicketsMode = process.argv.includes('--event-tickets')
 const eventGiftsMode = process.argv.includes('--event-gifts')
+const ownerDeadlineMode = process.argv.includes('--owner-deadline')
 const root = fs.mkdtempSync(path.join(os.tmpdir(), 'legalcareerist-http-'))
 fs.cpSync(path.join(source, 'lib'), path.join(root, 'lib'), { recursive: true })
 for (const file of ['index.js', 'package.json']) fs.copyFileSync(path.join(source, file), path.join(root, file))
@@ -68,6 +69,7 @@ globalThis.fetch = async (url, init = {}) => {
   if(String(url).endsWith('/getChatMember')&&body.user_id===900999001)return Response.json({ok:true,result:{status:'administrator',can_invite_users:true,can_restrict_members:true}});
   if(String(url).endsWith('/sendMessage')&&String(body.chat_id)===process.env.TELEGRAM_ADMIN_CHAT_ID&&fs.existsSync(new URL('./admin-offline',import.meta.url)))return Response.json({ok:false,description:'TEST admin offline'},{status:503});
   const membersFile=new URL('./telegram-members.json', import.meta.url);
+  if(String(url).endsWith('/getChat')&&fs.existsSync(membersFile)){const members=JSON.parse(fs.readFileSync(membersFile,'utf8')),member=members[String(body.chat_id)];if(member?.user)return Response.json({ok:true,result:{...member.user,type:'private'}})}
   if(success && fs.existsSync(membersFile)) {
     const members=JSON.parse(fs.readFileSync(membersFile,'utf8')), member=members[String(body.user_id)];
     if(String(url).endsWith('/getChatMember')&&member)return Response.json({ok:true,result:member});
@@ -117,6 +119,10 @@ try {
     const r = await request('/api/prodamus/webhook', { payment_status: 'success', subscription: { id: '2854597' }, sum: '690' }, { sign: 'synthetic-signature' })
     check('missing verification keys reject payment before storage or accepted-event logging', () => { assert.equal(r.status, 503); assert.equal(fs.existsSync(path.join(root, 'data/pending-joins.json')), false); assert.equal(fs.existsSync(path.join(root, 'data/prodamus-webhooks.jsonl')), false) })
     console.log(`${count} missing-key check passed; no outbound provider calls`)
+  } else if (ownerDeadlineMode) {
+    const {runOwnerDeadline}=await import('./owner-deadline-http.mjs')
+    await runOwnerDeadline({root,request,hook,read,check,wait,pathToFileURL})
+    console.log(`${count} owner deadline checks passed; all messages, memberships and payments synthetic`)
   } else if (eventGiftsMode) {
     const {runEventCommunityGifts}=await import('./event-community-gifts-http.mjs')
     await runEventCommunityGifts({root,request,hook,read,check,wait,pathToFileURL})

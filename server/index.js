@@ -14,7 +14,8 @@ import { cancellationReason, voluntaryAccessEnd } from './lib/subscriptionCancel
 import { prepareRetentionOffer, retentionOfferView, matchingRetentionPayment, createAccessEndingReminders } from './lib/subscriptionRetention.js'
 import { retentionPlans } from './lib/subscriptionPricing.js'
 import { resolveRecoveryPayment, createRecoveryService, validRecoveryRequest } from './lib/subscriptionRecovery.js'
-import { createOffboardingService } from './lib/subscriptionOffboarding.js'
+import { createOffboardingService, offboardingRecipient, resolveOffboardingRecipient } from './lib/subscriptionOffboarding.js'
+import { createOwnerDeadline, OWNER_DEADLINE } from './lib/ownerDeadline.js'
 import { verifiedChargeFailure, verifiedProviderState, expiryBillingDecision, createPendingPaymentGuard, createExpiryBillingSync, prodamusEventId, createProdamusReplay } from './lib/subscriptionExpirySync.js'
 // Бэкенд-эндпоинт сайта «Карьерный Юрист».
 // 1. POST /api/notify — заявка с сайта → уведомление админу в Telegram.
@@ -4474,7 +4475,7 @@ ensureTodo('Личный кабинет покупателя материало�
 console.log(`[prodamus] платёжные страницы — ${payformSummary()}`)
 console.log(`[mail] почта для писем клиентам: ${mailConfigured() ? 'настроена' : 'не настроена (SMTP_HOST/SMTP_USER/SMTP_PASS в server/.env)'}`)
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:fs.existsSync(newcomerQuestPath), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
+app.get('/api/health', (_req, res) => res.json({ ok: true, ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:fs.existsSync(newcomerQuestPath), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
 
 const subscriptionOperations = {
   telegram: async (method, body) => {
@@ -4725,6 +4726,35 @@ function automationExpectedEnd(body,at){return pickNextPaymentDate(body.subscrip
 const synchronizeSubscriptionPayments=createAutomationReconciliation({list:listJoins,records:automationPayments,patch:patchJoin,bind:setTgUserId,sync:syncResidentMetadata,expectedEnd:automationExpectedEnd,processing:()=>processingProdamus>0,
   apply:async record=>{processingProdamus++;try{await handleSubscriptionPayment(record.body,record.body.customer_phone||record.body.phone,record.receivedAt)}finally{processingProdamus--}},
 })
+const ownerDeadline=createOwnerDeadline({list:listJoins,create:createPendingJoin,patch:patchJoin,membership:chatMembership,pending:pendingExpiryPayment,
+  enabled:()=>Boolean(BOT_TOKEN&&COMMUNITY_CHAT_ID&&automationState().enabled&&!communityMaintenanceRunning),
+  reconcile:async()=>Boolean(fs.existsSync(path.join(import.meta.dirname,'data/prodamus-webhooks.jsonl'))&&await replayProdamus()&&(await synchronizeSubscriptionPayments()).ok&&!processingProdamus),restore:restoreExpiryAccess,
+  notify:row=>{const reasons={paid_access_current:'оплаченный доступ действует',removed:'нет подтверждённого продления; участник удалён из чата',already_absent:'участника уже не было в чате',payment_sync_unavailable:'сверка платежей недоступна',payment_pending:'платёж обрабатывается',paid_date_unknown:'дата оплаты неизвестна',new_payment_review:'новая оплата требует проверки',nonpayment_unverified:'неоплата не подтверждена, нужна сверка с Prodamus',permanent_access:'бессрочное право',other_gift_access:'другой действующий подарок',other_owner_access:'другое особое право',no_paid_history:'не найдена история подписки',chat_administrator:'администратор чата',membership_unknown:'статус Telegram неизвестен',payment_or_right_changed:'право доступа изменилось во время проверки'}
+    return sendTelegramMessage(ADMIN_CHAT_ID,`Срок оплаты 20 декабря: ${row.name || '@'+row.username}. ${reasons[row.result]||'Необходима проверка'}. История оплат не изменялась.`,undefined,quiet())},
+  remove:async id=>{try{const r=await telegramFetch('banChatMember',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:COMMUNITY_CHAT_ID,user_id:Number(id),revoke_messages:false})});return r.ok&&(await r.json()).ok===true}catch{return false}},
+  releaseBan:id=>unbanForReturn({tgUserId:id})})
+app.post('/api/internal/owner-deadline-20261220',async(req,res)=>{
+  if(!validRecoveryRequest(req.body,req.headers['x-recovery-signature'],process.env.PRODAMUS_SECRET_KEY))return res.sendStatus(403)
+  if(req.body.operation!=='schedule_owner_deadline' || req.body.send!==false || !Array.isArray(req.body.recipients) || req.body.recipients.length!==4)return res.status(400).json({ok:false,error:'invalid_request'})
+  if(!automationState().enabled||communityMaintenanceRunning||automaticCycleWork||processingProdamus>0)return res.status(503).json({ok:false,error:'automation_or_payment_busy'})
+  const expected=['renrenrenaa','kkkaterinkaa','xxeniyamik','vmashik'],results=[]
+  communityMaintenanceRunning=true
+  try{
+  for(const [i,input] of req.body.recipients.entries()){
+    try{
+      const recipient=offboardingRecipient(input)
+      if(recipient.username!==expected[i])throw Error('recipient_mismatch')
+      const id=resolveOffboardingRecipient(recipient,listJoins(),listBotUsers())
+      if(id===String(ADMIN_CHAT_ID))throw Error('administrator_protected')
+      const response=await telegramFetch('getChat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:Number(id)})})
+      const body=await response.json(),username=String(body.result?.username||'').toLowerCase()
+      if(!response.ok||!body.ok||String(body.result?.id)!==id||username!==recipient.username||body.result?.type!=='private')throw Error('live_identity_unconfirmed')
+      const result=ownerDeadline.enroll({telegramId:id,username:recipient.username,name:recipient.name});results.push({name:recipient.name,status:result.status})
+    }catch(error){results.push({name:String(input.name||'').slice(0,80),status:'needs_review',reason:/^[a-z_]+$/.test(error.message)?error.message:'identity_or_network_unconfirmed'})}
+  }
+  return res.json({ok:true,deadline:OWNER_DEADLINE,results})
+  }finally{communityMaintenanceRunning=false}
+})
 async function reviewAutomationProblem(join,reason){
  if(!join||['active_access','owner_protected','grace_not_finished'].includes(reason))return
  const id='automation-review:'+paidUntil(join)+':'+reason
@@ -4749,6 +4779,7 @@ async function processAutomaticExpiry() {
   automaticCycleWork=(async()=>{
     try{
       await communityAdmission.process()
+      await ownerDeadline.process()
       if(!await replayProdamus()||processingProdamus>0)return lastAutomationCycle={ok:false,at:startedAt,reason:'payment_processing'}
       const reconciliation=await synchronizeSubscriptionPayments()
       if(!reconciliation.ok)return lastAutomationCycle={ok:false,at:startedAt,reason:reconciliation.reason}
@@ -5185,7 +5216,7 @@ process.on('unhandledRejection', (err) => console.error('[unhandledRejection]', 
 process.on('uncaughtException', (err) => console.error('[uncaughtException]', err))
 
 // Для автотестов: доступ к фоновым задачам без ожидания расписания.
-if (process.env.TEST_HOOKS === '1') globalThis.__hooks = { processEventCommunityGifts:()=>eventCommunityGifts.process(), processEventTicketDelivery: () => eventTicketDelivery.process(), processCommunityOnboarding:()=>communityOnboarding.process(), deliverOwnerPaymentReminders, deliverChargeFailureNotices, synchronizeSubscriptionPayments, deliverAccessClosureNotices, deliverPaymentAdminNotices, runRetentionJob, sendEventReminders, processExpiry, processAccessExpiry, processAutomaticExpiry, processCommunityAdmission: () => communityAdmission.process(), deliverRenewalNotices, sendAccessEndingReminders, processReviewFlow, sendAutoResidentReminders, sendMorningDigest, sendEveningClose, refreshChatMembership, processCampaigns, sendPendingNoticesIfDue }
+if (process.env.TEST_HOOKS === '1') globalThis.__hooks = { processOwnerDeadline:()=>ownerDeadline.process(), processEventCommunityGifts:()=>eventCommunityGifts.process(), processEventTicketDelivery: () => eventTicketDelivery.process(), processCommunityOnboarding:()=>communityOnboarding.process(), deliverOwnerPaymentReminders, deliverChargeFailureNotices, synchronizeSubscriptionPayments, deliverAccessClosureNotices, deliverPaymentAdminNotices, runRetentionJob, sendEventReminders, processExpiry, processAccessExpiry, processAutomaticExpiry, processCommunityAdmission: () => communityAdmission.process(), deliverRenewalNotices, sendAccessEndingReminders, processReviewFlow, sendAutoResidentReminders, sendMorningDigest, sendEveningClose, refreshChatMembership, processCampaigns, sendPendingNoticesIfDue }
 
 const PORT = process.env.PORT || 3001
 ensureBuiltInPromos()
