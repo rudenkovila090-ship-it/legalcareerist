@@ -28,20 +28,37 @@ test('bank acknowledgements are explicit and negative or ambiguous responses nev
   for(const text of ['Invalid token','token expired','payment ok but failed','<html>ok</html>','null','false','{"success":false}','{"success":true,"error":"denied"}','{"status":"success","success":"false"}','{"status":"success","error_code":"invalid_token"}'])assert.equal(subscriptionActivityConfirmed(true,text),false,text)
   assert.equal(subscriptionActivityConfirmed(false,'success'),false)
 })
-test('card block grants 72 hours from the actual failure beyond the four-day window without changing paid time',()=>{
+test('card block preserves an extra 24 hours after the 72-hour estimated window without changing paid time',()=>{
   const j=base(),body=failure(due+3*DAY);body.subscription.error_code='CARD_TEMPORARY_BLOCKED'
   j.lastChargeFailure=verifiedChargeFailure(j,body,due+3*DAY)
-  assert.equal(j.nextPaymentAt,due);assert.equal(accessUntil(j),due+6*DAY)
+  assert.equal(j.nextPaymentAt,due);assert.equal(accessUntil(j),due+7*DAY)
   assert.equal(verifiedChargeFailure(j,body,due+7*DAY),null)
   body.subscription.current_attempt='2';body.date=new Date(due+3*DAY+HOUR).toISOString()
   const repeat=verifiedChargeFailure(j,body,due+3*DAY+HOUR)
   assert.equal(repeat.blockedUntil,due+6*DAY)
+  j.lastChargeFailure=repeat
+  body.subscription.current_attempt='3';body.date=new Date(due+7*DAY).toISOString()
+  const later=verifiedChargeFailure(j,body,due+7*DAY)
+  assert.equal(later.blockedUntil,due+6*DAY);j.lastChargeFailure=later;assert.equal(accessUntil(j),due+7*DAY)
+})
+test('the block extension never carries to another period or an unverified error',()=>{
+  const j=base();j.lastChargeFailure={verified:false,dueAt:due,blockedUntil:due+8*DAY};assert.equal(accessUntil(j),due+4*DAY)
+  j.lastChargeFailure.verified=true;j.lastChargeFailure.dueAt=due-DAY;assert.equal(accessUntil(j),due+4*DAY)
 })
 test('voluntary cancellation keeps its paid end and ignores a new retry grace',()=>{
   const j={...base(),nextPaymentAt:now+DAY,status:'cancelled',cancellation:{confirmed:true,source:'website',confirmedAt:now,accessUntil:now+DAY}}
   j.lastChargeFailure={verified:true,dueAt:now+DAY,blockedUntil:now+10*DAY}
   assert.equal(accessUntil(j),now+DAY)
   assert.equal(expiryBillingDecision(j).stopped,true)
+})
+test('already recorded automatic cancellation and cancellation during the granted block retain the extra day',()=>{
+  const failure={verified:true,dueAt:due,eventAt:due+3*DAY,blockedUntil:due+6*DAY}
+  const j={...base(),status:'cancelled',lastChargeFailure:failure,cancellation:{confirmed:true,source:'automatic_nonpayment',accessUntil:due+6*DAY}}
+  assert.equal(accessUntil(j),due+7*DAY)
+  j.cancellation={confirmed:true,source:'website',confirmedAt:due+4*DAY,accessUntil:due+6*DAY}
+  assert.equal(accessUntil(j),due+7*DAY)
+  j.cancellation={confirmed:true,source:'website',confirmedAt:due-DAY,accessUntil:due}
+  assert.equal(accessUntil(j),due)
 })
 test('old failures, duplicate states and review holds do not transfer to a renewed paid period',()=>{
   const j=base();j.lastChargeFailure=verifiedChargeFailure(j,failure(due+1),due+1)

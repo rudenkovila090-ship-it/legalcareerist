@@ -54,7 +54,7 @@ export function verifiedChargeFailure(join, body, now = Date.now()) {
   const bound = Number.isFinite(eventAt) || (Number.isFinite(nextAttempt) && nextAttempt >= dueAt)
   const blocked = /card[_\s-]*temporary[_\s-]*blocked/i.test(code + ' ' + error)
   let blockedUntil = Number(current.blockedUntil) || 0
-  if (blocked && (!blockedUntil || at >= blockedUntil)) blockedUntil = at + 72 * HOUR
+  if (blocked && !blockedUntil) blockedUntil = at + 72 * HOUR
   return { at: now, eventAt: at, dueAt, subscriptionId: id(sub.id), verified: true, periodBound: bound,
     attempt: Number(sub.current_attempt || body.attempt) || null, last: String(sub.last_attempt).toLowerCase() === 'yes',
     error, code, blockedUntil, eventKey: key, seenKeys: [...(previous.seenKeys || []), key].slice(-32) }

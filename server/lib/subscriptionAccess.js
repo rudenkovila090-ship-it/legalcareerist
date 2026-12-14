@@ -24,9 +24,15 @@ export function accessUntil(join) {
   if (until === null) return null
   if (join.manualAccessClosedFor === until) return until
   const review = join.billingReview?.period === until && join.billingReview.state === 'pending' && (join.billingReview.policy === 'stop_before_removal' || ['unprocessed_payment', 'payment_processing', 'payment_journal_unreadable'].includes(join.billingReview.reason)) ? Number(join.billingReview.holdUntil) || 0 : 0
-  if (join.status === 'cancelled' && join.cancellation?.confirmed) return Math.max(until, Number(join.cancellation.accessUntil) || 0, Number(join.recoveryAccessUntil) || 0, review)
-  const blocked = join.lastChargeFailure?.verified && join.lastChargeFailure.dueAt === until ? Number(join.lastChargeFailure.blockedUntil) || 0 : 0
-  return Math.max(until + graceDays() * DAY, Number(join.transitionAccessUntil) || 0, Number(join.recoveryAccessUntil) || 0, blocked, review)
+  const blockedUntil = join.lastChargeFailure?.verified && join.lastChargeFailure.dueAt === until ? Number(join.lastChargeFailure.blockedUntil) || 0 : 0
+  // The 72-hour bank window is an estimate unless the provider supplies a confirmed end.
+  // Preserve an additional day after that window, without changing the paid-through date.
+  const blockGraceUntil = blockedUntil > 0 ? blockedUntil + DAY : 0
+  if (join.status === 'cancelled' && join.cancellation?.confirmed) {
+    const preservedGrace = join.cancellation.source === 'automatic_nonpayment' || (Number(join.cancellation.accessUntil) > until && Number(join.cancellation.confirmedAt) >= Number(join.lastChargeFailure?.eventAt) && Number(join.lastChargeFailure?.eventAt) > 0)
+    return Math.max(until, Number(join.cancellation.accessUntil) || 0, Number(join.recoveryAccessUntil) || 0, preservedGrace ? blockGraceUntil : 0, review)
+  }
+  return Math.max(until + graceDays() * DAY, Number(join.transitionAccessUntil) || 0, Number(join.recoveryAccessUntil) || 0, blockGraceUntil, review)
 }
 
 export function inGrace(join, now = Date.now()) {
