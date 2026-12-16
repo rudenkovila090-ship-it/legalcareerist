@@ -21,6 +21,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - run: npm ci --prefix server --no-audit --no-fund
       - run: node --check server/index.js
-      - run: node --test server/tests/bot-audit-regressions.test.mjs server/tests/community-onboarding.test.mjs
+      - run: node --test server/tests/*.test.mjs
+      - run: python3 -m unittest ops.test_deploy
       - run: npm run build
       - run: test -s dist/index.html && test -s server/data/event-catalog.json && test -s server/data/material-catalog.json && test -s server/data/vacancy-catalog.json
