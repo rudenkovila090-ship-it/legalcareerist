@@ -3674,10 +3674,13 @@ async function handleContactFlowInput(chatId, text) {
   const user = getBotUser(chatId) ?? {}
   if (flow.step === 'question') flow.data.question = text.trim()
   else if (flow.step === 'contact') {
-    flow.data.contactAsked = true
     const v = text.trim()
     if (/^\S+@\S+\.\S+$/.test(v)) flow.data.email = v
-    else if (v.replace(/\D/g, '').length >= 10) flow.data.phone = v
+    else if (/^@[a-zA-Z0-9_]{5,32}$/.test(v)) flow.data.telegram = v
+    else if (/^[+\d\s()\-]{10,25}$/.test(v) && v.replace(/\D/g, '').length >= 10) flow.data.phone = v
+    else if (/^[\p{L}][\p{L}\s.'’-]{1,79}$/u.test(v)) flow.data.name = v
+    else return sendTelegramMessage(chatId, 'Пожалуйста, укажи имя, номер телефона, email или username в Telegram с символом @.', contactCancelKeyboard())
+    flow.data.contactAsked = true
   }
   await askNextContactStep(chatId, user, flow)
 }
@@ -3686,7 +3689,7 @@ async function handleContactFlowInput(chatId, text) {
 async function finishContactFlow(chatId, user, flow) {
   userFlows.delete(String(chatId))
   const d = flow.data
-  const name = user.contactName || [user.firstName, user.lastName].filter(Boolean).join(' ')
+  const name = d.name || user.contactName || [user.firstName, user.lastName].filter(Boolean).join(' ')
   const phone = d.phone || user.phone
   const email = d.email || user.email
   updateBotUser(chatId, { phone: d.phone, email: d.email })
@@ -3699,13 +3702,13 @@ async function finishContactFlow(chatId, user, flow) {
     name,
     phone,
     email,
-    telegram: user.username,
+    telegram: d.telegram || user.username,
     details: [`Вопрос: ${d.question}`],
     ticketNumber: String(number),
     origin: 'из бота',
   })
   await sendTelegramMessage(ADMIN_CHAT_ID, text, [
-    [{ text: '👤 Карточка человека', callback_data: `a:x:pc:${chatId}` }, { text: '✉️ Написать', url: user.username ? `https://t.me/${user.username.replace(/^@/, '')}` : `tg://user?id=${chatId}` }],
+    [{ text: '👤 Карточка человека', callback_data: `a:x:pc:${chatId}` }, { text: '✉️ Написать', url: (d.telegram || user.username) ? `https://t.me/${(d.telegram || user.username).replace(/^@/, '')}` : `tg://user?id=${chatId}` }],
   ])
   await sendTelegramMessage(chatId, `${user.firstName ? `${user.firstName}, спасибо` : 'Спасибо'}! Вопрос принят, номер обращения №${number}. Мы свяжемся с тобой в ближайшее время.`, [[{ text: 'Главное меню', callback_data: 'u:menu' }]])
 }
@@ -4837,12 +4840,12 @@ app.post('/api/internal/subscription-policy', async (req, res) => {
       const reconciliation=await synchronizeSubscriptionPayments()
       if(!reconciliation.ok)return res.status(503).json({ok:false,error:reconciliation.reason})
       const inspected=await inspectAutomationPlan({list:listJoins,records:automationPayments(),membership:chatMembership})
-      report={ok:true,version:1,graceDays:4,permanentExceptionsConfirmed:true,reconciliation,...inspected}
+      report={ok:true,version:1,graceDays:3,permanentExceptionsConfirmed:true,reconciliation,...inspected}
       if(req.body.send===true){
         const website=await completeWebsiteCheckout({list:listJoins,remove:removeJoin,cancel:cancelPending,siteUrl:SITE_URL,post:async(url,body)=>{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(45000)});return{ok:r.ok,body:await r.json()}}})
         if(!website.ok)return res.status(503).json({ok:false,error:'website_checkout_unconfirmed'})
         report.website=website
-        createJsonStore('community-subscription-automation.json').save({policy:{version:1,enabled:true,graceDays:4,activatedAt:Date.now(),permanentIds:PERMANENT_MEMBER_IDS}})
+        createJsonStore('community-subscription-automation.json').save({policy:{version:1,enabled:true,graceDays:3,activatedAt:Date.now(),permanentIds:PERMANENT_MEMBER_IDS}})
         fs.rmSync(path.join(import.meta.dirname,'data/community-removals-paused.json'),{force:true})
         report.enabled=automationState().enabled
       }else report.enabled=automationState().enabled

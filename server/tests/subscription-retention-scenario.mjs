@@ -14,6 +14,7 @@ export async function runRetention({ root, request, hook, check, wait, pathToFil
   fs.writeFileSync(path.join(root, 'telegram-ok'), '')
   const token = joins.createPendingJoin({ tariffId: '1m', name: 'Synthetic retention member', email, phone: '+79000000111' })
   joins.recordPayment(token, { tariffId: '1m', amount: 690, paidAt: start, nextPaymentAt: end, tgUserId: id, profileId: 'retention-initial', subscriptionId: '2854597', orderKey: 'retention-initial' })
+  fs.writeFileSync(path.join(root, 'data/prodamus-webhooks.jsonl'), JSON.stringify({ verified: true, receivedAt: start, body: { payment_status: 'success', date: new Date(start).toISOString(), sum: '690', order_id: 'retention-initial', tg_user_id: id, subscription: { id: '2854597', profile_id: 'retention-initial', payment_num: '1', date_next_payment: new Date(end).toISOString() } } }) + '\n')
   bot.touchBotUser({ id, first_name: 'Synthetic member', username: 'synthetic_retention' })
   bot.setMailingConsent(id, true)
   const account = users.consumeToken(users.startRegistration({ email, name: 'Synthetic member', consentAt: start }).token, 'Synthetic-Password-2026!').account
@@ -60,7 +61,7 @@ export async function runRetention({ root, request, hook, check, wait, pathToFil
   check('late payment after cancellation records money and access without reactivating auto-billing', () => { assert.equal(joins.getJoin(token).payments.length, paymentsBefore + 1); assert.equal(joins.getJoin(token).status, 'cancelled'); assert.equal(joins.getJoin(token).nextPaymentAt, Date.parse('2027-02-03T15:37:22+03:00')) })
   for (const tariffId of ['3m', '6m']) {
     r = await request('/api/community/subscribe', { tariffId })
-    check(`retired public ${tariffId} cannot create a new checkout`, () => { assert.equal(r.status, 400); assert.equal(r.body.error, 'tariff_not_available') })
+    check(`public ${tariffId} requires consent`, () => { assert.equal(r.status, 400); assert.equal(r.body.error, 'consent_required') })
   }
   const legacy = { payment_status: 'success', date: new Date(start).toISOString(), sum: '1770', order_id: 'legacy-3m-existing', customer_email: 'legacy-three@example.invalid', subscription: { id: '3005286', profile_id: 'legacy-profile', payment_num: '2', date_next_payment: '2027-02-03T15:37:22+03:00' } }
   await request('/api/prodamus/webhook', legacy, { sign: HmacHelper.create(legacy, 'test-no-real-provider') }); await wait(100)

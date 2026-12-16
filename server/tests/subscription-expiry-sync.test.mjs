@@ -42,8 +42,8 @@ test('card block preserves an extra 24 hours after the 72-hour estimated window 
   assert.equal(later.blockedUntil,due+6*DAY);j.lastChargeFailure=later;assert.equal(accessUntil(j),due+7*DAY)
 })
 test('the block extension never carries to another period or an unverified error',()=>{
-  const j=base();j.lastChargeFailure={verified:false,dueAt:due,blockedUntil:due+8*DAY};assert.equal(accessUntil(j),due+4*DAY)
-  j.lastChargeFailure.verified=true;j.lastChargeFailure.dueAt=due-DAY;assert.equal(accessUntil(j),due+4*DAY)
+  const j=base();j.lastChargeFailure={verified:false,dueAt:due,blockedUntil:due+8*DAY};assert.equal(accessUntil(j),due+3*DAY)
+  j.lastChargeFailure.verified=true;j.lastChargeFailure.dueAt=due-DAY;assert.equal(accessUntil(j),due+3*DAY)
 })
 test('voluntary cancellation keeps its paid end and ignores a new retry grace',()=>{
   const j={...base(),nextPaymentAt:now+DAY,status:'cancelled',cancellation:{confirmed:true,source:'website',confirmedAt:now,accessUntil:now+DAY}}
@@ -64,7 +64,7 @@ test('old failures, duplicate states and review holds do not transfer to a renew
   const j=base();j.lastChargeFailure=verifiedChargeFailure(j,failure(due+1),due+1)
   j.billingReview={period:due,state:'pending',holdUntil:now+100*DAY}
   j.nextPaymentAt=now+30*DAY;j.lastPaidAt=now
-  assert.equal(accessUntil(j),now+34*DAY)
+  assert.equal(accessUntil(j),now+33*DAY)
   assert.equal(verifiedChargeFailure(j,failure(due+1),now),null)
   const event={date:new Date(now+1).toISOString(),subscription:{id:'2854597',type:'action',active_user:'0',action_code:'finish'}}
   j.billingProvider=verifiedProviderState(j,event,now+1)

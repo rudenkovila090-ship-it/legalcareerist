@@ -7,21 +7,21 @@ import { priceEntitlement, lockedAmount } from '../lib/subscriptionPricing.js'
 import { prepareSubscriptionPolicy } from '../lib/subscriptionPolicy.js'
 import { subscriptionDemo } from '../lib/subscriptionDemo.js'
 
-process.env.SUBSCRIPTION_GRACE_DAYS = '4'
+process.env.SUBSCRIPTION_GRACE_DAYS = '3'
 const DAY = 86400000, due = Date.parse('2026-12-03T15:37:22+03:00')
 const card = extra => ({ token: 'synthetic', paid: true, status: 'active', tgUserId: '900000010', nextPaymentAt: due, ...extra })
 
-test('all paid recurring, cancelled and one-time cards get the same four-day grace boundary', () => {
+test('all paid recurring, cancelled and one-time cards get the same three-day grace boundary', () => {
   for (const status of ['active', 'cancelled']) for (const oneTime of [true, false]) {
     const j = card({ status, oneTime })
     assert.equal(paidUntil(j), due)
     assert.equal(hasAccess(j, due - 1), true)
     assert.equal(inGrace(j, due - 1), false)
     assert.equal(inGrace(j, due), true)
-    assert.equal(hasAccess(j, due + 4 * DAY - 1), true)
-    assert.equal(accessPeriodEnded(j, due + 4 * DAY - 1), false)
-    assert.equal(hasAccess(j, due + 4 * DAY), false)
-    assert.equal(accessPeriodEnded(j, due + 4 * DAY), true)
+    assert.equal(hasAccess(j, due + 3 * DAY - 1), true)
+    assert.equal(accessPeriodEnded(j, due + 3 * DAY - 1), false)
+    assert.equal(hasAccess(j, due + 3 * DAY), false)
+    assert.equal(accessPeriodEnded(j, due + 3 * DAY), true)
     assert.equal(j.nextPaymentAt, due)
   }
 })
@@ -36,15 +36,15 @@ test('unknown dates require review; lifetime and unpaid cards are not expired by
 
 test('grace setting accepts one shared three/seven-day policy and rejects invalid values', () => {
   for (const n of [3, 7]) { process.env.SUBSCRIPTION_GRACE_DAYS = String(n); assert.equal(accessUntil(card()), due + n * DAY) }
-  for (const n of ['', ' ', 'invalid', '-1', '100']) { process.env.SUBSCRIPTION_GRACE_DAYS = n; assert.equal(graceDays(), 4) }
-  process.env.SUBSCRIPTION_GRACE_DAYS = '4'
+  for (const n of ['', ' ', 'invalid', '-1', '100']) { process.env.SUBSCRIPTION_GRACE_DAYS = n; assert.equal(graceDays(), 3) }
+  process.env.SUBSCRIPTION_GRACE_DAYS = '3'
 })
 
 test('expiry worker waits for grace and keeps payment and price entitlement intact', async () => {
   let at = due, removed = 0, j = card({ priceLock: { amount: 690 }, payments: [{ amount: 690 }] })
   const work = createAccessExpiryWorker({ list: () => [j], now: () => at, membership: async () => 'in', remove: async () => { removed++; return true }, patch: (_, fields) => { j = { ...j, ...fields } } })
   await work(); assert.equal(removed, 0)
-  at = due + 4 * DAY - 1; await work(); assert.equal(removed, 0)
+  at = due + 3 * DAY - 1; await work(); assert.equal(removed, 0)
   at++; await work(); assert.equal(removed, 1)
   await work(); assert.equal(removed, 1)
   assert.equal(j.priceLock.amount, 690)
@@ -54,7 +54,7 @@ test('expiry worker waits for grace and keeps payment and price entitlement inta
 
 test('payment while membership check is in flight prevents removal', async () => {
   let j = card(), removed = 0
-  const work = createAccessExpiryWorker({ list: () => [j], now: () => due + 4 * DAY,
+  const work = createAccessExpiryWorker({ list: () => [j], now: () => due + 3 * DAY,
     membership: async () => { j = { ...j, nextPaymentAt: due + 30 * DAY }; return 'in' }, remove: async () => { removed++; return true }, patch: () => {} })
   await work(); assert.equal(removed, 0)
 })
