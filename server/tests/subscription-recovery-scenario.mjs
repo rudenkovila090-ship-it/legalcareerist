@@ -55,7 +55,7 @@ export async function runRecovery({ root, request, hook, read, check, wait, path
   const pending = recipients.map(recipient => joins.listJoins().find(j => j.recovery && String(j.tgUserId) === recipient.telegramId))
   check('invitation never records fake money, and the recovery window does not rewrite paid dates', () => {
     pending.forEach(j => assert.equal(j.paid, false))
-    originals.forEach(old => { const current = joins.getJoin(old.token); assert.deepEqual(current.payments, old.payments); assert.equal(current.nextPaymentAt, old.nextPaymentAt); assert.equal(current.recoveryAccessUntil, now + 4 * DAY) })
+    originals.forEach(old => { const current = joins.getJoin(old.token); assert.deepEqual(current.payments, old.payments); assert.equal(current.nextPaymentAt, old.nextPaymentAt); assert.equal(current.recoveryAccessUntil, now + 3 * DAY) })
   })
   const checkouts = fs.readFileSync(path.join(root, 'checkout-requests.jsonl'), 'utf8').trim().split('\n').map(s => JSON.parse(s))
   check('links retain the monthly 500 / quarterly 1350 / monthly 500 plans and carry signed fresh-card correlation', () => {
@@ -64,7 +64,7 @@ export async function runRecovery({ root, request, hook, read, check, wait, path
   })
   stamp = now + DAY; await hook('', { clock: stamp })
   r = await post(body())
-  check('rerun does not resend messages or reset temporary access', () => { assert.equal(r.body.sent, 0); assert.ok(r.body.results.every(r => r.status === 'already_sent')); originals.forEach(j => assert.equal(joins.getJoin(j.token).recoveryAccessUntil, now + 4 * DAY)) })
+  check('rerun does not resend messages or reset temporary access', () => { assert.equal(r.body.sent, 0); assert.ok(r.body.results.every(r => r.status === 'already_sent')); originals.forEach(j => assert.equal(joins.getJoin(j.token).recoveryAccessUntil, now + 3 * DAY)) })
   const paidAt = stamp + 1000
   await hook('', { clock: paidAt })
   for (const [i, recipient] of recipients.entries()) {

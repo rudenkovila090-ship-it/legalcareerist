@@ -94,7 +94,7 @@ export async function runExpirySync({root,request,hook,read,check,wait,pathToFil
   check('the subscription policy audit requires a signed administrator request',()=>assert.equal(r.status,403))
   const before=stops().length
   r=await request('/api/internal/subscription-policy',audit,{'X-Recovery-Signature':recoveryRequestSignature(audit,'test-no-real-provider')})
-  check('the read-only audit reports the actual scheduler flag, grace and exceptions without banking actions',()=>{assert.equal(r.status,200);assert.equal(r.body.version,3);assert.equal(r.body.autoExclude,true);assert.equal(r.body.graceDays,4);assert.equal(r.body.intervalSeconds,30);assert.equal(stops().length,before);assert.ok(r.body.rows.some(row=>row.telegramId==='900000044'))})
+  check('the read-only audit reports the actual scheduler flag, grace and exceptions without banking actions',()=>{assert.equal(r.status,200);assert.equal(r.body.version,3);assert.equal(r.body.autoExclude,true);assert.equal(r.body.graceDays,3);assert.equal(r.body.intervalSeconds,30);assert.equal(stops().length,before);assert.ok(r.body.rows.some(row=>row.telegramId==='900000044'))})
   const f=joins.createPendingJoin({name:'Synthetic Historical',phone:'+79000000405',telegram:'@synthetic_historical',tariffId:'1m'})
   joins.setTgUserId(f,'900000045')
   await at(Date.parse('2027-02-28T22:30:00Z')) // March 1 in Moscow

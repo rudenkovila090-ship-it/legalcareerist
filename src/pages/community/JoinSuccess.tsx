@@ -31,7 +31,6 @@ export default function JoinSuccess() {
 
   const [access, setAccess] = useState<Access | null>(null)
   const [gaveUp, setGaveUp] = useState(false)
-  const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     if (!valid) return
@@ -62,17 +61,6 @@ export default function JoinSuccess() {
     }
   }, [token, valid])
 
-  async function copy(url: string) {
-    try {
-      await navigator.clipboard.writeText(url)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 2000)
-    } catch {
-      // буфер недоступен: ссылка видна на странице
-    }
-  }
-
-  const btn = 'rounded-full bg-ink px-8 py-3 text-sm font-semibold text-white hover:bg-ink/90'
   const ghost = 'rounded-full border border-ink/15 px-6 py-2.5 text-sm font-semibold text-ink/70 hover:text-ink'
 
   let body
@@ -86,19 +74,11 @@ export default function JoinSuccess() {
           : 'Подтверждаем оплату, обычно это занимает меньше минуты…'}
       </p>
     )
-  } else if (access.invite) {
-    const invite = access.invite
+  } else if (access.paid) {
     body = (
       <>
         <p className="text-sm leading-relaxed text-ink/70">
-          {access.joined ? 'Вы уже в закрытом сообществе. Ссылка нужна, только если вышли из чата и хотите вернуться.' : 'Подписка оформлена. Нажмите кнопку и подайте заявку на вступление: бот одобрит ее автоматически.'}
-        </p>
-        <a href={invite.url} target="_blank" rel="noopener noreferrer" className={`mt-6 inline-block ${btn}`}>Вступить в сообщество</a>
-        <p className="mt-4 break-all text-xs text-ink/50">{invite.url}</p>
-        <button type="button" onClick={() => void copy(invite.url)} className="mt-2 text-xs font-semibold text-ink/70 underline hover:text-ink">{copied ? 'Скопировано' : 'Скопировать ссылку'}</button>
-        <p className="mx-auto mt-5 max-w-md text-xs leading-relaxed text-ink/60">
-          {access.telegram ? `Подавайте заявку с Telegram-аккаунта ${access.telegram} (ник указан при оплате): так бот узнает вашу оплату. ` : 'Подавайте заявку со своего Telegram-аккаунта. '}
-          Если ник другой или его нет, откройте бота и нажмите Start: подписка привяжется к вашему аккаунту. Ссылку мы также отправили на почту.
+          {access.joined ? 'Вы уже в закрытом сообществе. В боте можно открыть личный кабинет.' : 'Оплата подтверждена. Откройте бота по кнопке ниже и нажмите Start. Бот привяжет подписку и пришлёт ссылку для заявки в закрытый чат.'}
         </p>
       </>
     )
@@ -117,7 +97,7 @@ export default function JoinSuccess() {
           {body}
           {valid && access?.paid && (
             <div className="mt-8 border-t border-ink/10 pt-6">
-              <p className="text-xs leading-relaxed text-ink/60">Бот пришлет напоминания о списании и откроет личный кабинет резидента в Telegram. Запускать его необязательно: подписка уже учтена.</p>
+              <p className="text-xs leading-relaxed text-ink/60">После запуска бот пришлёт ссылку в сообщество, напоминания о списании и откроет кабинет резидента.</p>
               <div className="mt-4 flex flex-wrap justify-center gap-3">
                 <button type="button" onClick={() => openTelegramBot(`access_${token}`)} className={ghost}>Открыть бота</button>
                 <a href="/cabinet" className={ghost}>Личный кабинет</a>
