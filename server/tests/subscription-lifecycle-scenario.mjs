@@ -57,11 +57,11 @@ export async function runLifecycle({ root, request, hook, read, check, wait, pat
   check('repeated scheduler tick does not repeat a delivered Telegram reminder', () => assert.equal(reminders().length, 1))
   await hook('', { clock: due + 1 })
   await signed({ ...payment, date: new Date(due + 1).toISOString(), payment_status: 'error', subscription: { ...payment.subscription, notification_code: 'auto_payment', current_attempt: '1', last_attempt: 'no', error: 'Synthetic declined card' } })
-  check('failed charge retains paid end, records failure and allows four days of access', () => { const j = joins.getJoin(token); assert.equal(j.nextPaymentAt, due); assert.ok(j.lastChargeFailure); assert.equal(hasAccess(j, due + 1), true); assert.equal(j.payments.length, 1) })
-  await hook('', { clock: due + 4 * DAY - 1 }); await hook('processAccessExpiry')
+  check('failed charge retains paid end, records failure and allows three days of access', () => { const j = joins.getJoin(token); assert.equal(j.nextPaymentAt, due); assert.ok(j.lastChargeFailure); assert.equal(hasAccess(j, due + 1), true); assert.equal(j.payments.length, 1) })
+  await hook('', { clock: due + 3 * DAY - 1 }); await hook('processAccessExpiry')
   check('resident is not removed one millisecond before grace expiry', () => assert.equal(userCalls('banChatMember').length, 0))
   fs.writeFileSync(path.join(root, 'prodamus-cancel-ok'), '')
-  await hook('', { clock: due + 4 * DAY }); await hook('processAccessExpiry')
+  await hook('', { clock: due + 3 * DAY }); await hook('processAccessExpiry')
   check('grace expiry closes access, releases ban for return and preserves original price', () => {
     const j = joins.getJoin(token)
     assert.equal(userCalls('banChatMember').length, 1); assert.ok(userCalls('unbanChatMember').length >= 1); assert.equal(j.inChat, false); assert.equal(j.accessClosedFor, due); assert.equal(j.priceLock.amount, 690); assert.equal(j.payments.length, 1)
@@ -71,7 +71,7 @@ export async function runLifecycle({ root, request, hook, read, check, wait, pat
   const auth = await import(pathToFileURL(path.join(root, 'lib/accountAuth.js')))
   const registration = users.startRegistration({ email, name: 'Synthetic member', consentAt: start })
   const account = users.consumeToken(registration.token, 'Synthetic-Password-2026!').account
-  const session = auth.startSession('u:' + account.id, due + 4 * DAY)
+  const session = auth.startSession('u:' + account.id, due + 3 * DAY)
   const headers = { Authorization: 'Bearer ' + session.token }
   r = await request('/api/account/subscription/card', {}, headers)
   check('card-change request creates a support message without collecting payment-card data', () => { assert.equal(r.status, 200); assert.equal(r.body.ok, true); assert.deepEqual(joins.getJoin(token).payments, beforeDemo.payments) })
@@ -81,7 +81,7 @@ export async function runLifecycle({ root, request, hook, read, check, wait, pat
   fs.writeFileSync(path.join(root, 'prodamus-cancel-ok'), '')
   r = await request('/api/account/subscription/renew', { amount: 1, subscriptionId: 9999999 }, headers)
   check('return after public price increase uses stored old provider plan, never client-supplied prices', () => { assert.equal(r.status, 200); assert.equal(fs.readFileSync(path.join(root, 'checkout-plan'), 'utf8'), '2854597'); assert.equal(joins.getJoin(token).priceLock.amount, 690) })
-  const paidAgain = due + 4 * DAY + 1000, next = paidAgain + 30 * DAY
+  const paidAgain = due + 3 * DAY + 1000, next = paidAgain + 30 * DAY
   await hook('', { clock: paidAgain })
   await signed({ ...payment, date: new Date(paidAgain).toISOString(), order_id: 'cycle-return', subscription: { ...payment.subscription, profile_id: 'cycle-return-profile', date_next_payment: new Date(next).toISOString() } })
   check('successful return restores resident tags and keeps the original start and price', () => { const j = joins.getJoin(token); assert.equal(j.status, 'active'); assert.equal(j.firstPaidAt, start); assert.equal(j.nextPaymentAt, next); assert.equal(j.priceLock.amount, 690); assert.equal(j.payments.length, 2); assert.ok(read('bot-users.json')[String(id)].tags.includes('резидент_сообщества')) })

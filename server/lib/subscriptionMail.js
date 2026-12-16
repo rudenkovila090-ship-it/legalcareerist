@@ -14,7 +14,7 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
  * tariff — название тарифа; amount — сумма платежа; nextPaymentAt — дата следующего списания (null — автопродления нет);
  * oneTime — разовая подписка: доступ до nextPaymentAt, списаний нет.
  */
-export function composeSubscriptionMail({ name, tariff, amount, recurringAmount, paidAt, nextPaymentAt, oneTime, invite, telegram, siteUrl, botUsername, supportHandle }) {
+export function composeSubscriptionMail({ name, tariff, amount, recurringAmount, paidAt, nextPaymentAt, oneTime, invite, telegram, siteUrl, botUsername, supportHandle, accessToken }) {
   const hello = name && name !== '—' ? `Здравствуйте, ${name}!` : 'Здравствуйте!'
   const cabinetUrl = `${siteUrl}/cabinet`
   const botUrl = `https://t.me/${botUsername}`
@@ -23,7 +23,10 @@ export function composeSubscriptionMail({ name, tariff, amount, recurringAmount,
 
   const who = telegram ? `Подайте заявку с Telegram-аккаунта ${telegram} (ник указан при оплате): так мы узнаем вашу оплату.` : 'Подайте заявку со своего Telegram-аккаунта.'
   const inviteHelp = `Если ник другой или заявку не приняли, откройте бота (${botUrl}) и нажмите Start либо напишите в поддержку: ${supportHandle}.`
-  const inviteText = invite
+  const accessBotUrl = /^[a-f0-9]{24}$/.test(String(accessToken || '')) ? `${botUrl}?start=access_${accessToken}` : ''
+  const inviteText = accessBotUrl
+    ? [`Откройте бота по персональной ссылке и нажмите Start: ${accessBotUrl}`, 'Бот привяжет подписку и пришлёт ссылку для заявки в сообщество.', `Если нужна помощь, напишите: ${supportHandle}.`]
+    : invite
     ? ['Ваша ссылка на вступление в закрытый чат сообщества:', invite.url, `Нажмите на ссылку и подайте заявку, а бот одобрит её автоматически, потому что подписка оплачена. ${who}`, inviteHelp]
     : [`Ссылку на вступление в чат пришлёт поддержка в ближайшее время. Если ждать не хочется, напишите: ${supportHandle}.`]
 
@@ -62,7 +65,9 @@ export function composeSubscriptionMail({ name, tariff, amount, recurringAmount,
   const button = (href, label) => `<a href="${esc(href)}" style="display:inline-block;background:#283953;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:24px;font-weight:bold">${esc(label)}</a>`
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#283953">${[
     p(`<b>${esc(hello)}<br>${esc(paid)}</b>`),
-    invite
+    accessBotUrl
+      ? p(`Откройте ${link(accessBotUrl, 'бота по персональной ссылке')} и нажмите Start. Бот привяжет подписку и пришлёт ссылку для заявки в сообщество.`) + p(`Если нужна помощь, напишите: ${link(supportUrl, supportHandle)}.`)
+      : invite
       ? p(`<b>Ваша ссылка на вступление в закрытый чат:</b><br><br>${button(invite.url, 'Вступить в сообщество')}<br><br><span style="font-size:13px;color:#5d6b82">${esc(invite.url)}</span>`) +
         p(`Нажмите на ссылку и подайте заявку, а бот одобрит её автоматически, потому что подписка оплачена. ${esc(who)}`) +
         p(`Если ник другой или заявку не приняли, откройте ${link(botUrl, 'бота')} и нажмите Start либо напишите в поддержку: ${link(supportUrl, supportHandle)}.`)

@@ -590,7 +590,19 @@ async function handleSubscriptionPayment(body, phone, receivedAt = Date.now()) {
   const duplicate = orderKey ? listJoins().find(j => (j.payments || []).some(p => p.orderKey === orderKey)) : null
   const recovery = duplicate ? null : resolveRecoveryPayment(body, listJoins(), paidAt)
   const eventGiftPayment = duplicate ? null : resolveEventGiftPayment(body, listJoins())
-  let match = duplicate ? { join: duplicate, isFirst: false } : eventGiftPayment || recovery || findJoinForPayment({ phone, email, telegram: extra.telegram, tgUserId, profileId, tariffId, orderKey, paidAt })
+  const joinMarker = String(body.customer_extra || '').split(' | ').find(part => part.startsWith('KY_JOIN:'))
+  let checkoutMatch = null
+  if (!duplicate && !eventGiftPayment && !recovery && joinMarker) {
+    const marker = joinMarker.slice('KY_JOIN:'.length)
+    if (!/^[a-f0-9]{24}$/.test(marker)) throw Error('invalid_checkout_marker')
+    const candidate = getJoin(marker)
+    if (!candidate || candidate.complimentary || candidate.ownerAccess || (tgUserId && candidate.tgUserId && String(candidate.tgUserId) !== tgUserId)) throw Error('checkout_identity_conflict')
+    const quoted = candidate.checkoutQuote
+    if (!quoted || String(quoted.subscriptionId) !== String(subscription.id) || Number(quoted.amount) !== amount) throw Error('checkout_plan_conflict')
+    if (candidate.paid && candidate.prodamusProfileId && profileId && String(candidate.prodamusProfileId) !== profileId) throw Error('checkout_profile_conflict')
+    checkoutMatch = { join: candidate, isFirst: !candidate.paid }
+  }
+  let match = duplicate ? { join: duplicate, isFirst: false } : eventGiftPayment || recovery || checkoutMatch || findJoinForPayment({ phone, email, telegram: extra.telegram, tgUserId, profileId, tariffId, orderKey, paidAt })
   if (eventGiftPayment) { tariffId = '1m'; tariff = TARIFFS['1m'] }
   if (recovery) {
     tariffId = recovery.join.tariffId
@@ -665,7 +677,7 @@ async function handleSubscriptionPayment(body, phone, receivedAt = Date.now()) {
     try {
       const full = getJoin(rec.token) ?? rec
       invite = communityInviteUrl() ? { url: communityInviteUrl() } : null
-      adminLines.push(invite ? '🔗 Ссылка на вступление показана на странице оплаты и отправлена в письме' : '⚠️ COMMUNITY_INVITE_LINK не задана: ссылку на вступление человеку пришлите вручную')
+      adminLines.push(invite ? '🔗 Ссылка на вступление доступна через бота и письмо' : '⚠️ COMMUNITY_INVITE_LINK не задана: ссылку на вступление человеку пришлите вручную')
       const mail = { ok: full.inviteDelivery?.mailPending === false }
       adminLines.push(mailStatusLine(mail))
       // Новая подписка при уже действующей: человек мог заплатить заново, когда старая не списалась, а потом старая всё же списалась.
@@ -753,6 +765,7 @@ async function sendSubscriptionMail(join, invite, { amount, paidAt } = {}) {
     nextPaymentAt: join.nextPaymentAt,
     oneTime: Boolean(join.oneTime),
     invite,
+    accessToken: join.token,
     telegram: join.telegram,
     siteUrl: SITE_URL,
     botUsername: BOT_USERNAME,
@@ -969,13 +982,13 @@ async function handleJoinRequest(request) {
   const name = [request.from?.first_name, request.from?.last_name].filter(Boolean).join(' ')
   const who = `${name || 'без имени'}${request.from?.username ? ` (@${request.from.username})` : ''}, id ${userId}`
   const dmChat = request.user_chat_id ?? userId
-  const supportButton = [[{ text: 'Поддержка', url: `https://t.me/${SUPPORT_HANDLE.replace(/^@/, '')}` }]]
+  const supportButton = [[{ text: 'Оформить подписку', url: `${SITE_URL}/community#join` }], [{ text: 'Поддержка', url: `https://t.me/${SUPPORT_HANDLE.replace(/^@/, '')}` }]]
   const post = (method, body) => telegramFetch(method, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   const verdict = decideJoinRequest({ from: request.from, residentByTelegramId, joins: listJoins(), hasAccess })
 
   if (verdict.action === 'unpaid') {
     await sendTelegramMessage(ADMIN_CHAT_ID, `⚠️ Заявка на вступление в сообщество без найденной оплаты: ${who}.\nЗаявка не одобрена: проверьте оплату и, если всё в порядке, одобрите вручную в чате.`)
-    await sendTelegramMessage(dmChat, 'Не вижу подтверждения твоей оплаты 🙂 Подай заявку с того Telegram-аккаунта, ник которого указан при оплате, или запусти бота и нажми Start. Если оплата прошла, напиши в поддержку и приложи чек, мы быстро проверим.', supportButton).catch(() => false)
+    await sendTelegramMessage(dmChat, 'Пока не вижу подтверждения оплаты. Если ты ещё не оформил подписку, это можно сделать на сайте. Если оплата уже прошла, открой бота по кнопке на странице оплаты и нажми Start. Если нужна помощь, напиши в поддержку.', supportButton).catch(() => false)
     return
   }
 
@@ -1999,7 +2012,7 @@ app.post('/api/community/subscribe', async (req, res) => {
     patchJoin(token,{checkoutQuote:{...checkoutQuote,quotedAt:Date.now()}})
     recordConsent({ form: 'community_join', version: consentVersion(req.body), given: true, ...marketingFields(req.body), name, phone, email, telegram })
     const urlSuccess = `${SITE_URL}/community/success?token=${token}`
-    const url = await createPaymentLink({ tariffId, phone, email, urlSuccess, name, telegram, promoCode })
+    const url = await createPaymentLink({ tariffId, phone, email, urlSuccess, name, telegram, promoCode, checkoutToken: token })
     res.json({ ok: true, url, amount:checkoutQuote.amount,months:checkoutQuote.months,...(promoCode ? { promoCode } : {}) })
   } catch (err) {
     console.error('[subscribe] ошибка генерации ссылки на оплату:', err)
@@ -3669,27 +3682,29 @@ async function askNextContactStep(chatId, user, flow, query) {
   else await sendTelegramMessage(chatId, screen.text, screen.keyboard)
 }
 
-async function handleContactFlowInput(chatId, text) {
+async function handleContactFlowInput(chatId, text, messageId) {
   const flow = userFlows.get(String(chatId))
   const user = getBotUser(chatId) ?? {}
+  if (messageId != null) flow.data.lastMessageId = String(messageId)
   if (flow.step === 'question') flow.data.question = text.trim()
   else if (flow.step === 'contact') {
-    flow.data.contactAsked = true
     const v = text.trim()
     if (/^\S+@\S+\.\S+$/.test(v)) flow.data.email = v
-    else if (v.replace(/\D/g, '').length >= 10) flow.data.phone = v
+    else if (/^@[a-zA-Z0-9_]{5,32}$/.test(v)) flow.data.telegram = v
+    else if (/^[+\d\s()\-]{10,25}$/.test(v) && v.replace(/\D/g, '').length >= 10) flow.data.phone = v
+    else if (/^[\p{L}][\p{L}\s.'’-]{1,79}$/u.test(v)) flow.data.name = v
+    else return sendTelegramMessage(chatId, 'Пожалуйста, укажи имя, номер телефона, email или username в Telegram с символом @.', contactCancelKeyboard())
+    flow.data.contactAsked = true
   }
   await askNextContactStep(chatId, user, flow)
 }
 
 /** Завершение диалога: обращение в поддержку. Админу приходит уведомление в том же оформлении, что с сайта, с номером обращения. */
 async function finishContactFlow(chatId, user, flow) {
-  userFlows.delete(String(chatId))
   const d = flow.data
-  const name = user.contactName || [user.firstName, user.lastName].filter(Boolean).join(' ')
+  const name = d.name || user.contactName || [user.firstName, user.lastName].filter(Boolean).join(' ')
   const phone = d.phone || user.phone
   const email = d.email || user.email
-  updateBotUser(chatId, { phone: d.phone, email: d.email })
   const number = nextTicketNumber()
   const text = buildKadryRichNotification({
     template: 'support',
@@ -3699,15 +3714,27 @@ async function finishContactFlow(chatId, user, flow) {
     name,
     phone,
     email,
-    telegram: user.username,
+    telegram: d.telegram || user.username,
     details: [`Вопрос: ${d.question}`],
     ticketNumber: String(number),
     origin: 'из бота',
   })
-  await sendTelegramMessage(ADMIN_CHAT_ID, text, [
-    [{ text: '👤 Карточка человека', callback_data: `a:x:pc:${chatId}` }, { text: '✉️ Написать', url: user.username ? `https://t.me/${user.username.replace(/^@/, '')}` : `tg://user?id=${chatId}` }],
-  ])
-  await sendTelegramMessage(chatId, `${user.firstName ? `${user.firstName}, спасибо` : 'Спасибо'}! Вопрос принят, номер обращения №${number}. Мы свяжемся с тобой в ближайшее время.`, [[{ text: 'Главное меню', callback_data: 'u:menu' }]])
+  const keyboard = [
+    [{ text: '👤 Карточка человека', callback_data: `a:x:pc:${chatId}` }, { text: '✉️ Написать', url: (d.telegram || user.username) ? `https://t.me/${(d.telegram || user.username).replace(/^@/, '')}` : `tg://user?id=${chatId}` }],
+  ]
+  let incoming
+  try {
+    incoming = receiveLead({ requestId: `telegram_support_${chatId}_${d.lastMessageId || number}`, formType: 'telegram_support', name, phone, email, telegram: d.telegram || user.username, telegramId: String(chatId), question: d.question, ticketNumber: String(number), consentAt: user.consentAt }, { text, keyboard })
+    if (incoming.error) throw new Error(incoming.error)
+  } catch (error) {
+    console.error('[support] не удалось сохранить обращение:', error.code || error.name)
+    return sendTelegramMessage(chatId, 'Не удалось сохранить обращение. Пожалуйста, отправь последнее сообщение ещё раз.', contactCancelKeyboard())
+  }
+  userFlows.delete(String(chatId))
+  updateBotUser(chatId, { phone: d.phone, email: d.email })
+  const actualNumber = incoming.receipt.body.ticketNumber
+  await sendTelegramMessage(chatId, `${user.firstName ? `${user.firstName}, спасибо` : 'Спасибо'}! Вопрос принят, номер обращения №${actualNumber}. Мы свяжемся с тобой в ближайшее время.`, [[{ text: 'Главное меню', callback_data: 'u:menu' }]])
+  if (BOT_TOKEN && ADMIN_CHAT_ID) void deliverLead(incoming.receipt.token, (message, buttons) => sendTelegramMessage(ADMIN_CHAT_ID, message, buttons)).catch(error => console.error('[support] очередь:', error.code || error.name))
 }
 
 async function handleUserCallback(query) {
@@ -4121,7 +4148,7 @@ async function handleTelegramUpdate(update) {
     const flow = userFlows.get(String(chatId))
     if (flow.kind === 'cancel') await finishCancellation(chatId, flow, text.trim())
     else if (flow.kind === 'review') await finishReview(chatId, flow, message)
-    else await handleContactFlowInput(chatId, text)
+    else await handleContactFlowInput(chatId, text, message.message_id)
     return
   }
   // Админу обычный /start (и /menu) открывает кабинет с кнопками; /start access_… работает как у всех.
@@ -4837,12 +4864,12 @@ app.post('/api/internal/subscription-policy', async (req, res) => {
       const reconciliation=await synchronizeSubscriptionPayments()
       if(!reconciliation.ok)return res.status(503).json({ok:false,error:reconciliation.reason})
       const inspected=await inspectAutomationPlan({list:listJoins,records:automationPayments(),membership:chatMembership})
-      report={ok:true,version:1,graceDays:4,permanentExceptionsConfirmed:true,reconciliation,...inspected}
+      report={ok:true,version:1,graceDays:3,permanentExceptionsConfirmed:true,reconciliation,...inspected}
       if(req.body.send===true){
         const website=await completeWebsiteCheckout({list:listJoins,remove:removeJoin,cancel:cancelPending,siteUrl:SITE_URL,post:async(url,body)=>{const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:AbortSignal.timeout(45000)});return{ok:r.ok,body:await r.json()}}})
         if(!website.ok)return res.status(503).json({ok:false,error:'website_checkout_unconfirmed'})
         report.website=website
-        createJsonStore('community-subscription-automation.json').save({policy:{version:1,enabled:true,graceDays:4,activatedAt:Date.now(),permanentIds:PERMANENT_MEMBER_IDS}})
+        createJsonStore('community-subscription-automation.json').save({policy:{version:1,enabled:true,graceDays:3,activatedAt:Date.now(),permanentIds:PERMANENT_MEMBER_IDS}})
         fs.rmSync(path.join(import.meta.dirname,'data/community-removals-paused.json'),{force:true})
         report.enabled=automationState().enabled
       }else report.enabled=automationState().enabled
@@ -5217,7 +5244,7 @@ process.on('unhandledRejection', (err) => console.error('[unhandledRejection]', 
 process.on('uncaughtException', (err) => console.error('[uncaughtException]', err))
 
 // Для автотестов: доступ к фоновым задачам без ожидания расписания.
-if (process.env.TEST_HOOKS === '1') globalThis.__hooks = { processOwnerDeadline:()=>ownerDeadline.process(), processEventCommunityGifts:()=>eventCommunityGifts.process(), processEventTicketDelivery: () => eventTicketDelivery.process(), processCommunityOnboarding:()=>communityOnboarding.process(), deliverOwnerPaymentReminders, deliverChargeFailureNotices, synchronizeSubscriptionPayments, deliverAccessClosureNotices, deliverPaymentAdminNotices, runRetentionJob, sendEventReminders, processExpiry, processAccessExpiry, processAutomaticExpiry, processCommunityAdmission: () => communityAdmission.process(), deliverRenewalNotices, sendAccessEndingReminders, processReviewFlow, sendAutoResidentReminders, sendMorningDigest, sendEveningClose, refreshChatMembership, processCampaigns, sendPendingNoticesIfDue }
+if (process.env.TEST_HOOKS === '1') globalThis.__hooks = { retryLeadNotifications: () => retryLeadNotifications((text, buttons) => sendTelegramMessage(ADMIN_CHAT_ID, text, buttons)), processOwnerDeadline:()=>ownerDeadline.process(), processEventCommunityGifts:()=>eventCommunityGifts.process(), processEventTicketDelivery: () => eventTicketDelivery.process(), processCommunityOnboarding:()=>communityOnboarding.process(), deliverOwnerPaymentReminders, deliverChargeFailureNotices, synchronizeSubscriptionPayments, deliverAccessClosureNotices, deliverPaymentAdminNotices, runRetentionJob, sendEventReminders, processExpiry, processAccessExpiry, processAutomaticExpiry, processCommunityAdmission: () => communityAdmission.process(), deliverRenewalNotices, sendAccessEndingReminders, processReviewFlow, sendAutoResidentReminders, sendMorningDigest, sendEveningClose, refreshChatMembership, processCampaigns, sendPendingNoticesIfDue }
 
 const PORT = process.env.PORT || 3001
 ensureBuiltInPromos()

@@ -75,7 +75,7 @@ const TARIFFS = {
  * можно опознать плательщика, даже если на странице оплаты он изменил
  * телефон или почту.
  */
-export function buildSubscriptionLink({ tariffId, tgUserId, phone, email, urlSuccess, name, telegram, lockedPlan, recoveryToken, promoCode, eventGiftToken }) {
+export function buildSubscriptionLink({ tariffId, tgUserId, phone, email, urlSuccess, name, telegram, lockedPlan, recoveryToken, promoCode, eventGiftToken, checkoutToken }) {
   // lockedPlan is selected from an authenticated resident's history, never from request prices.
   const basePlan = lockedPlan ? { ...TARIFFS[tariffId], subscription: lockedPlan.subscriptionId, label: 'Продление по закреплённой цене', price: lockedPlan.amount } : TARIFFS[tariffId]
   if (!basePlan) throw new Error(`unknown tariff: ${tariffId}`)
@@ -90,6 +90,10 @@ export function buildSubscriptionLink({ tariffId, tgUserId, phone, email, urlSuc
     subscription: tariff.subscription,
     customer_extra: [tariff.label, name, telegram].filter(Boolean).join(' | '),
     urlNotification: `${SITE_URL}/api/prodamus/webhook`,
+  }
+  if (checkoutToken) {
+    if (!/^[a-f0-9]{24}$/.test(checkoutToken)) throw Error('invalid_checkout_token')
+    data.customer_extra += ` | KY_JOIN:${checkoutToken}`
   }
   if (recoveryToken) {
     if (!/^[a-f0-9]{24}$/.test(recoveryToken)) throw Error('invalid_recovery_token')

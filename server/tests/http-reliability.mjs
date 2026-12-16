@@ -8,6 +8,8 @@ import { pathToFileURL, fileURLToPath } from 'node:url'
 
 const source = fileURLToPath(new URL('..', import.meta.url))
 const noPaymentKeys = process.argv.includes('--no-payment-keys')
+const supportMode = process.argv.includes('--support-flow')
+const admissionFlowMode = process.argv.includes('--admission-flow')
 const onboardingMode = process.argv.includes('--onboarding')
 const communityPromoMode = process.argv.includes('--community-promo')
 const lifecycleMode = process.argv.includes('--lifecycle')
@@ -115,7 +117,15 @@ try {
     await wait(50)
   }
   if (!ready) throw Error('isolated server did not start: ' + output)
-  if (noPaymentKeys) {
+  if (admissionFlowMode) {
+    const { runAdmissionFlow } = await import('./admission-flow-http.mjs')
+    await runAdmissionFlow({root, request, hook, read, check, wait, pathToFileURL})
+    console.log(`${count} admission flow checks passed; all services synthetic`)
+  } else if (supportMode) {
+    const { runSupportFlow } = await import('./support-flow-http.mjs')
+    await runSupportFlow({root, request, hook, read, check, wait})
+    console.log(`${count} support flow checks passed; all Telegram calls synthetic`)
+  } else if (noPaymentKeys) {
     const r = await request('/api/prodamus/webhook', { payment_status: 'success', subscription: { id: '2854597' }, sum: '690' }, { sign: 'synthetic-signature' })
     check('missing verification keys reject payment before storage or accepted-event logging', () => { assert.equal(r.status, 503); assert.equal(fs.existsSync(path.join(root, 'data/pending-joins.json')), false); assert.equal(fs.existsSync(path.join(root, 'data/prodamus-webhooks.jsonl')), false) })
     console.log(`${count} missing-key check passed; no outbound provider calls`)
