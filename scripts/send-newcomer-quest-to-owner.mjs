@@ -38,6 +38,21 @@ async function main() {
   requireValue(response.ok && result?.ok === true && result.result?.message_id, 'Telegram не подтвердил отправку. Проверьте чат администратора.')
   console.log(`Квест отправлен в личный чат администратора. Путь: ${quest}`)
   console.log(`Размер: ${pdf.length} байт. SHA-256: ${hash}`)
+  // Read-only comparison helps identify local server changes before publishing updates.
+  try {
+    const base = '/var/lib/legalcareerist-release'
+    const current = JSON.parse(fs.readFileSync(path.join(base, 'current'), 'utf8'))
+    requireValue(/^[a-f0-9]{40}$/.test(current.sha), 'Некорректная версия')
+    const files = ['index.js','lib/botFlow.js','lib/dayTasks.js','lib/prodamus.js','lib/subscriptionAccess.js','lib/subscriptionAutomation.js','lib/subscriptionAutomationPolicy.js','lib/subscriptionMail.js']
+    const different = files.filter(name => {
+      try {
+        const expected = execFileSync('git',['--git-dir',path.join(base,'git'),'rev-parse',`${current.sha}:server/${name}`],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()
+        const actual = execFileSync('git',['hash-object',path.join(runtime,name)],{encoding:'utf8',stdio:['ignore','pipe','ignore']}).trim()
+        return expected !== actual
+      } catch { return true }
+    })
+    console.log(`Проверка файлов обновления: ${different.length ? 'есть отличия или файл не найден: '+different.join(', ') : 'совпадают с принятой версией'}`)
+  } catch { console.log('Проверка файлов обновления: не удалось определить принятую версию') }
 }
 
 main().catch(error => { console.error(error.message); process.exitCode=1 })
