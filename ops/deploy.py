@@ -17,6 +17,7 @@ URL = 'https://github.com/' + REPO + '.git'
 APP = 'legalcareerist-api'
 HOST = 'legalcareerist.ru'
 UNIT = 'legalcareerist-release'
+CATALOGS = ('material-catalog.json', 'vacancy-catalog.json', 'event-catalog.json')
 WORKFLOW = '.github/workflows/production.yml'
 
 
@@ -162,6 +163,31 @@ def checked(root, name):
     return target
 
 
+def data_identity():
+    # PM2 releases can share a persistent directory via a server/data link.
+    root = (SERVER/'data').resolve(strict=True)
+    info = root.stat()
+    require(root.is_dir() and len(root.parts) >= 3 and
+            root != SERVER and root not in SERVER.parents and
+            root != WEB and WEB not in root.parents and root not in WEB.parents
+            and root != STATE and not (info.st_mode & 0o002), 'Unsafe data directory: '+str(root))
+    if (SERVER/'data').is_symlink():
+        require(root.name == 'data' or any((root/n).is_file() and not (root/n).is_symlink()
+                for n in (*CATALOGS, 'event-leads.json', 'prodamus-webhooks.jsonl')),
+                'Unrecognized bot data directory: '+str(root))
+    return dict(path=str(root), device=info.st_dev, inode=info.st_ino)
+
+
+def pinned_data(cfg):
+    require(cfg.get('data') == data_identity(), 'Bot data directory changed, check server/data')
+    return Path(cfg['data']['path'])
+
+
+def catalog(root, name):
+    require(name in CATALOGS, 'Unknown catalog')
+    return checked(root, name)
+
+
 def plan(old, new, cfg, scratch):
     backend, catalogs, frontend = changes(old, new)
     files = []
@@ -180,7 +206,7 @@ def plan(old, new, cfg, scratch):
         built = build(new, scratch)
         require(not any(p.is_symlink() for p in built.rglob('*')), 'Unsafe build')
         for name in catalogs:
-            p = checked(SERVER, 'data/'+name)
+            p = catalog(pinned_data(cfg), name)
             after = (built/name).read_bytes()
             require(isinstance(json.loads(after), list), 'Bad catalog')
             current = p.read_bytes() if p.exists() else None
@@ -205,10 +231,11 @@ def plan(old, new, cfg, scratch):
 
 
 def snapshot(sha):
-    return dict(sha=sha, server=str(SERVER), web=str(WEB), index=digest((WEB/'index.html').read_bytes()),
+    identity = data_identity()
+    return dict(sha=sha, data=identity, server=str(SERVER), web=str(WEB), index=digest((WEB/'index.html').read_bytes()),
                 catalogs={name:digest(p.read_bytes() if p.exists() else b'')
-                          for name in ('material-catalog.json','vacancy-catalog.json','event-catalog.json')
-                          for p in [checked(SERVER,'data/'+name)]})
+                          for name in CATALOGS
+                          for p in [catalog(Path(identity['path']),name)]})
 
 
 def restart():
@@ -229,6 +256,7 @@ def restart():
 
 
 def publish(files, cfg, sha):
+    data = pinned_data(cfg)
     backup = Path(tempfile.mkdtemp(prefix='backup-', dir=STATE))
     manifest = []
     for i,(p, before, after) in enumerate(files):
@@ -241,9 +269,11 @@ def publish(files, cfg, sha):
     write(journal, str(backup).encode())
     print('Backup:', backup, flush=True)
     saved = []
-    bot = any(SERVER in p.parents for p,_,_ in files)
+    bot = any(SERVER in p.parents or p.parent == data for p,_,_ in files)
     try:
         for p, before, after in files:
+            if p.parent == data:
+                require(catalog(pinned_data(cfg),p.name) == p, 'Unexpected catalog path')
             require((p.read_bytes() if p.exists() else None) == before, 'Concurrent change: '+str(p))
             p.parent.mkdir(exist_ok=True, parents=True)
             info = p.stat() if p.exists() else p.parent.stat()
@@ -262,7 +292,7 @@ def publish(files, cfg, sha):
         for p,_,after in files:
             if p == WEB/'index.html':
                 cfg['index'] = digest(after)
-            elif p.parent == SERVER/'data':
+            elif p.parent == data:
                 cfg['catalogs'][p.name] = digest(after)
         write(STATE/'current', json.dumps(cfg).encode())
     except BaseException:
@@ -290,7 +320,8 @@ def install():
     SERVER, _ = runtime()
     WEB = webroot(SERVER)
     api()
-    print('Bot:', SERVER, 'Site:', WEB, flush=True)
+    initial = snapshot(sys.argv[2])
+    print('Bot:', SERVER, 'Site:', WEB, 'Data:', initial['data']['path'], flush=True)
     require(head() == sys.argv[2] and verified(sys.argv[2]), 'Check production revision and GitHub Actions')
     run('git','init','--bare','-q',STATE/'git')
     git('fetch','--depth=1',URL,sys.argv[2])
@@ -303,6 +334,7 @@ def install():
         (scratch/'out').chmod(0o777)
         out = build(sys.argv[2], scratch)
         require((out/'dist/index.html').is_file(), 'Build failed')
+    require(initial == snapshot(sys.argv[2]), 'Live files changed during setup')
     write(STATE/'deploy.py',Path(__file__).read_bytes())
     unit = Path('/etc/systemd/system')/UNIT
     write(unit.with_suffix('.service'), f"""[Unit]
@@ -326,7 +358,7 @@ AccuracySec=10s
 WantedBy=timers.target
 """, 0o644)
     run('systemctl','daemon-reload')
-    write(STATE/'current',json.dumps(snapshot(sys.argv[2])).encode())
+    write(STATE/'current',json.dumps(initial).encode())
     try:
         run('systemctl','enable','--now',UNIT+'.timer')
         run('systemctl','is-active',UNIT+'.timer')
@@ -354,6 +386,7 @@ def sync():
     require(blob(old,WORKFLOW)==blob(new,WORKFLOW),'Review changed workflow manually')
     SERVER, WEB = Path(cfg['server']), Path(cfg['web'])
     require(runtime()[0] == SERVER, 'PM2 path changed')
+    pinned_data(cfg)
     api()
     with tempfile.TemporaryDirectory(dir='/var/cache') as tmp:
         files = plan(old,new,cfg,Path(tmp))

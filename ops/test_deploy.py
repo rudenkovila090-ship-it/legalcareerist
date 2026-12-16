@@ -78,3 +78,54 @@ class ReleaseTest(TestCase):
             record['conclusion']='failure'
             with self.assertRaises(RuntimeError):
                 d.verified('sha')
+
+    def linked(self, relative=False):
+        target = self.root/'persistent'/'data'
+        target.parent.mkdir()
+        alias = d.SERVER/'data'
+        alias.rename(target)
+        alias.symlink_to('../persistent/data' if relative else target)
+        return target
+
+    def test_shared_catalog_publication(self):
+        data = self.linked()
+        p = data/'material-catalog.json'
+        p.write_bytes(b'[]')
+        cfg = d.snapshot('old')
+        self.assertEqual(d.catalog(d.pinned_data(cfg), p.name), p)
+        with patch.object(d,'restart') as restart, patch.object(d,'api'), patch.object(d,'get',return_value=b'home'):
+            d.publish([(p,b'[]',b'[{}]')],cfg,'new')
+        restart.assert_called_once()
+        self.assertEqual(json.loads((self.root/'current').read_text()), d.snapshot('new'))
+        self.assertTrue((d.SERVER/'data').is_symlink())
+
+    def test_relative_and_replaced_directory(self):
+        target = self.linked(relative=True)
+        cfg = d.snapshot('old')
+        self.assertEqual(d.pinned_data(cfg),target)
+        target.rename(self.root/'previous')
+        target.mkdir()
+        with self.assertRaises(RuntimeError):
+            d.pinned_data(cfg)
+
+    def test_no_file_links(self):
+        data = self.linked()
+        (data/'material-catalog.json').symlink_to(self.code)
+        with self.assertRaises(RuntimeError):
+            d.snapshot('old')
+
+    def test_retargeted_alias(self):
+        self.linked()
+        cfg = d.snapshot('old')
+        other = self.root/'data'
+        other.mkdir()
+        alias = d.SERVER/'data'
+        alias.unlink()
+        alias.symlink_to(other)
+        with self.assertRaises(RuntimeError):
+            d.publish(self.files,cfg,'new')
+        self.assertEqual(self.code.read_bytes(),b'old')
+
+    def test_reject_other_files(self):
+        with self.assertRaises(RuntimeError):
+            d.catalog(d.pinned_data(self.cfg),'event-leads.json')
