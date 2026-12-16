@@ -33,4 +33,6 @@ export async function runSupportFlow({ root, request, hook, read, check, wait })
     await send(input); await wait(100)
     check(`${key} is saved in the support request`,()=>assert.equal(Object.values(read('lead-inbox.json')).find(r=>String(r.body.telegramId)===String(from.id)).body[key],expected))
   }
+  await send('Здравствуйте, подскажите, как оформить подписку?')
+  check('an unrecognized question receives menu and support options',()=>assert.ok(calls().some(c=>c.body.chat_id===from.id&&c.body.text?.includes('не понял сообщение')&&c.body.reply_markup?.inline_keyboard?.flat().some(b=>b.callback_data==='u:support'))))
 }

@@ -2046,8 +2046,8 @@ app.get('/api/payment/status', (req, res) => {
   res.json(none)
 })
 
-// Страница после оплаты подписки: ссылка на вступление в закрытый чат по токену из ссылки возврата с оплаты (его знает только заплативший).
-// Пока вебхук Prodamus не дошёл, paid=false, и страница опрашивает снова. Ссылка общая, а заявку одобряет бот, и только оплатившим.
+// Страница после оплаты направляет человека в бот по персональной ссылке.
+// Подписка привязывается в боте, после чего он выдаёт приглашение в чат.
 const accessAttempts = new Map()
 app.get('/api/community/access', (req, res) => {
   res.set('Cache-Control', 'no-store')
@@ -2057,7 +2057,7 @@ app.get('/api/community/access', (req, res) => {
   const join = getJoin(token)
   if (!join || join.lifetime) return res.json({ ok: true, known: false, paid: false })
   if (!join.paid) return res.json({ ok: true, known: true, paid: false })
-  const url = hasAccess(join) ? communityInviteUrl() : ''
+  const url = hasAccess(join) && communityInviteUrl() ? `https://t.me/${BOT_USERNAME}?start=access_${token}` : ''
   res.json({ ok: true, known: true, paid: true, joined: Boolean(join.joinedAt), telegram: join.telegram || '', invite: url ? { url } : null })
 })
 
@@ -4197,7 +4197,11 @@ async function handleTelegramUpdate(update) {
     await startFlow(chatId, message.from)
     return
   }
-  if (!chatId || !text || !text.startsWith('/start')) return
+  if (!chatId || !text) return
+  if (!text.startsWith('/start')) {
+    await sendTelegramMessage(chatId, 'Я пока не понял сообщение. Открой меню или напиши вопрос в поддержку — команда поможет.', [[{ text: 'Меню', callback_data: 'u:menu' }, { text: 'Поддержка', callback_data: 'u:support' }]])
+    return
+  }
 
   const payload = text.slice('/start'.length).trim()
   const ticketToken = payload.match(/^ticket_([a-f0-9]{24})$/i)?.[1]

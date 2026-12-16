@@ -25,7 +25,7 @@ export async function runAdmissionFlow({ root, request, read, check, wait, pathT
   const earlyCalls=fs.readFileSync(path.join(root,'telegram-calls.jsonl'),'utf8').trim().split('\n').map(JSON.parse)
   check('buyer who opened the bot before payment receives the invitation after confirmation',()=>assert.ok(earlyCalls.some(c=>c.method==='sendMessage'&&c.body.chat_id===person.id&&c.body.reply_markup?.inline_keyboard?.flat().some(b=>b.url==='https://t.me/+SYNTHETIC_INVITE'))))
   response=await request(`/api/community/access?token=${firstToken}`)
-  check('status endpoint confirms the payment',()=>{assert.equal(response.body.paid,true);assert.ok(response.body.invite?.url)})
+  check('status endpoint confirms the payment and directs the buyer to the personal bot start link',()=>{assert.equal(response.body.paid,true);assert.equal(response.body.invite?.url,`https://t.me/legalcareerist_bot?start=access_${firstToken}`)})
   await request('/api/telegram/webhook', {update_id:201,message:{message_id:201,from:person,chat,text:`/start access_${firstToken}`}});await wait(200)
   const calls=()=>fs.readFileSync(path.join(root,'telegram-calls.jsonl'),'utf8').trim().split('\n').map(JSON.parse)
   check('paid bot start sends an invitation',()=>assert.ok(calls().some(c=>c.method==='sendMessage'&&c.body.chat_id===person.id&&c.body.reply_markup?.inline_keyboard?.flat().some(b=>b.url==='https://t.me/+SYNTHETIC_INVITE'))))
