@@ -8,6 +8,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url'
 
 const source = fileURLToPath(new URL('..', import.meta.url))
 const noPaymentKeys = process.argv.includes('--no-payment-keys')
+const mariaOptionsMode = process.argv.includes('--maria-options')
 const supportMode = process.argv.includes('--support-flow')
 const admissionFlowMode = process.argv.includes('--admission-flow')
 const onboardingMode = process.argv.includes('--onboarding')
@@ -117,7 +118,11 @@ try {
     await wait(50)
   }
   if (!ready) throw Error('isolated server did not start: ' + output)
-  if (admissionFlowMode) {
+  if (mariaOptionsMode) {
+    const { runMariaOptions } = await import('./maria-options-http.mjs')
+    await runMariaOptions({root,request,hook,read,check,wait,pathToFileURL})
+    console.log(`${count} targeted payment option checks passed; all recipients and services synthetic`)
+  } else if (admissionFlowMode) {
     const { runAdmissionFlow } = await import('./admission-flow-http.mjs')
     await runAdmissionFlow({root, request, hook, read, check, wait, pathToFileURL})
     console.log(`${count} admission flow checks passed; all services synthetic`)

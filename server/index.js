@@ -60,6 +60,7 @@ import cors from 'cors'
 import multer from 'multer'
 import { createPaymentLink, TARIFFS, tariffIdBySubscriptionId, createProductPaymentLink, MATERIALS, setSubscriptionActivity, createEventPaymentLink, allSecretKeys, payformSummary } from './lib/prodamus.js'
 import { HmacHelper } from './lib/hmac.js'
+import { createPaymentOptionsOutreach } from './lib/paymentOptionsOutreach.js'
 import { createPendingJoin, createOrphanJoin, listJoins, setTgUserId, removeJoin, findJoinForPayment, findPaidJoin, recordPayment, setSubscriptionActive, markReminded, getJoin, setCancelReason, setJoinField, patchJoin, extendSubscription, createLifetimeJoin } from './lib/store.js'
 import { normalizePhone, createJsonStore } from './lib/jsonStore.js'
 import { createPendingPurchase, getPurchase, markPurchasePaidByPhone, recordPurchasePayment, listPurchases, grantFreeMaterial, hasMaterialAccess } from './lib/materialsStore.js'
@@ -4506,7 +4507,27 @@ ensureTodo('Личный кабинет покупателя материало�
 console.log(`[prodamus] платёжные страницы — ${payformSummary()}`)
 console.log(`[mail] почта для писем клиентам: ${mailConfigured() ? 'настроена' : 'не настроена (SMTP_HOST/SMTP_USER/SMTP_PASS в server/.env)'}`)
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, botAccessRedirect:1, botSupportFallback:1, ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:fs.existsSync(newcomerQuestPath), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
+const ownerPaymentOptionsStore = createJsonStore('owner-payment-options.json')
+const ownerPaymentOptions = createPaymentOptionsOutreach({
+  load:()=>ownerPaymentOptionsStore.load(),save:data=>ownerPaymentOptionsStore.save(data),users:listBotUsers,cards:listJoins,adminId:ADMIN_CHAT_ID,
+  billingStopped:join=>expiryBillingDecision(join).stopped,
+  chat:async id=>{const r=await telegramFetch('getChat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:Number(id)})});const b=await r.json();if(!r.ok||!b.ok)throw Error('identity_unavailable');return b.result},
+  prepare:async(tariff,id,person,previous,persist)=>{
+    const plan=TARIFFS[tariff],expected={'1m':690,'3m':1770,'6m':3180}
+    if(!plan||plan.price!==expected[tariff])throw Error('tariff_review_required')
+    let token=previous?.token
+    if(!token){token=createPendingJoin({tariffId:tariff,name:'Мария Лапшина',telegram:'@vmashik'});setTgUserId(token,id);patchJoin(token,{paymentOptionsOffer:'owner-maria-payment-options-v1',checkoutQuote:{amount:plan.price,months:plan.months,subscriptionId:String(plan.subscription),quotedAt:Date.now()}});persist({token})}
+    const card=getJoin(token)
+    if(!card||String(card.tgUserId)!==String(id)||card.paid)throw Error('checkout_review_required')
+    const url=await createPaymentLink({tariffId:tariff,tgUserId:id,name:card.name,telegram:'@vmashik',checkoutToken:token,urlSuccess:`${SITE_URL}/community/success?token=${token}`})
+    const parsed=new URL(url);if(parsed.protocol!=='https:'||!(parsed.hostname==='payform.ru'||parsed.hostname.endsWith('.payform.ru')))throw Error('checkout_url_review_required')
+    return {token,url}
+  },
+  send:async(id,text,keyboard)=>{const r=await telegramFetch('sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:Number(id),text,reply_markup:{inline_keyboard:keyboard}})});const b=await r.json();return {ok:r.ok&&b.ok===true,messageId:b.result?.message_id,rejected:b.ok===false}}
+})
+if(BOT_TOKEN && process.env.TEST_HOOKS!=='1')setInterval(()=>afterResponse('owner-payment-options',()=>ownerPaymentOptions.process()),30000).unref()
+
+app.get('/api/health', (_req, res) => res.json({ ok: true, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:fs.existsSync(newcomerQuestPath), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
 
 const subscriptionOperations = {
   telegram: async (method, body) => {
@@ -5248,7 +5269,7 @@ process.on('unhandledRejection', (err) => console.error('[unhandledRejection]', 
 process.on('uncaughtException', (err) => console.error('[uncaughtException]', err))
 
 // Для автотестов: доступ к фоновым задачам без ожидания расписания.
-if (process.env.TEST_HOOKS === '1') globalThis.__hooks = { retryLeadNotifications: () => retryLeadNotifications((text, buttons) => sendTelegramMessage(ADMIN_CHAT_ID, text, buttons)), processOwnerDeadline:()=>ownerDeadline.process(), processEventCommunityGifts:()=>eventCommunityGifts.process(), processEventTicketDelivery: () => eventTicketDelivery.process(), processCommunityOnboarding:()=>communityOnboarding.process(), deliverOwnerPaymentReminders, deliverChargeFailureNotices, synchronizeSubscriptionPayments, deliverAccessClosureNotices, deliverPaymentAdminNotices, runRetentionJob, sendEventReminders, processExpiry, processAccessExpiry, processAutomaticExpiry, processCommunityAdmission: () => communityAdmission.process(), deliverRenewalNotices, sendAccessEndingReminders, processReviewFlow, sendAutoResidentReminders, sendMorningDigest, sendEveningClose, refreshChatMembership, processCampaigns, sendPendingNoticesIfDue }
+if (process.env.TEST_HOOKS === '1') globalThis.__hooks = { processOwnerPaymentOptions:()=>ownerPaymentOptions.process(), retryLeadNotifications: () => retryLeadNotifications((text, buttons) => sendTelegramMessage(ADMIN_CHAT_ID, text, buttons)), processOwnerDeadline:()=>ownerDeadline.process(), processEventCommunityGifts:()=>eventCommunityGifts.process(), processEventTicketDelivery: () => eventTicketDelivery.process(), processCommunityOnboarding:()=>communityOnboarding.process(), deliverOwnerPaymentReminders, deliverChargeFailureNotices, synchronizeSubscriptionPayments, deliverAccessClosureNotices, deliverPaymentAdminNotices, runRetentionJob, sendEventReminders, processExpiry, processAccessExpiry, processAutomaticExpiry, processCommunityAdmission: () => communityAdmission.process(), deliverRenewalNotices, sendAccessEndingReminders, processReviewFlow, sendAutoResidentReminders, sendMorningDigest, sendEveningClose, refreshChatMembership, processCampaigns, sendPendingNoticesIfDue }
 
 const PORT = process.env.PORT || 3001
 ensureBuiltInPromos()
