@@ -9,6 +9,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url'
 const source = fileURLToPath(new URL('..', import.meta.url))
 const noPaymentKeys = process.argv.includes('--no-payment-keys')
 const tariffChangeMode = process.argv.includes('--tariff-change')
+const residentRegistryMode = process.argv.includes('--resident-registry')
 const mariaOptionsMode = process.argv.includes('--maria-options')
 const supportMode = process.argv.includes('--support-flow')
 const admissionFlowMode = process.argv.includes('--admission-flow')
@@ -119,7 +120,11 @@ try {
     await wait(50)
   }
   if (!ready) throw Error('isolated server did not start: ' + output)
-  if (tariffChangeMode) {
+  if (residentRegistryMode) {
+    const {runResidentRegistry}=await import('./resident-registry-http.mjs')
+    await runResidentRegistry({root,request,hook,read,check,wait,pathToFileURL})
+    console.log(`${count} resident registry checks passed; all people and messages synthetic`)
+  } else if (tariffChangeMode) {
     const { runTariffChange } = await import('./tariff-change-http.mjs')
     await runTariffChange({root,request,hook,read,check,wait,pathToFileURL})
     console.log(`${count} tariff change checks passed; all payments and messages synthetic`)

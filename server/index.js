@@ -140,6 +140,7 @@ import { logWebhook, lastWebhook, webhookEventsFor } from './lib/webhookLog.js'
 import { CAMPAIGNS, ASSETS_DIR, PREVIEW_LEAD_MS, PREVIEW_WAIT_MS, getCampaign, getState as campaignState, patchState as patchCampaign, mediaId, saveMediaId, logDelivery, deliveredSet, campaignText, campaignLink, fitsCaption, audienceOf, campaignsScreen, campaignCard, sendNowConfirm, previewControl } from './lib/campaigns.js'
 import { chatAuditScreen, digestScreen, overdueScreen, overdueCard, endedScreen, endedPlanScreen, planAction, endedJoins, waitingJoins, overdueReason, isSnoozed, cancelledAccessOver, hasOtherActive, chargesTodayScreen, consultTasksScreen, requestTasksScreen, resumeTasksScreen, interestTasksScreen, dealTasksScreen, cancelTasksScreen, cancelReasonPicker, unsubscribeConfirm, nudgeConfirm, NEXT_DATE_PROMPT, SNOOZE_DAYS } from './lib/dayTasks.js'
 import { COMMUNITY_KEYBOARD, sectionScreen, menuScreen, subscribersScreen, planScreen, dueScreen, cancelledScreen, reminderMenuScreen, reminderPreviewScreen, reminderTargets, reminderMessage, planAmount, CANCEL_REASONS } from './lib/adminCabinet.js'
+import {residentRegistryEntries,residentRegistryScreen,residentRegistryCard} from './lib/residentRegistry.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { registerResidentDemo } from './lib/residentDemo.js'
@@ -1031,10 +1032,11 @@ async function handleChatMember(event) {
   if (!user || user.is_bot) return
   const inChat = m => ['member','administrator','creator'].includes(m?.status)||(m?.status==='restricted'&&m.is_member===true)
   const wasIn=inChat(event.old_chat_member),isIn=inChat(event.new_chat_member)
+  const voluntary=wasIn&&!isIn&&voluntaryDeparture(event)
   const eventAt=Number(event.date)>0?Math.min(Date.now(),Number(event.date)*1000):Date.now()
   const cards = listJoins().filter((c) => String(c.tgUserId ?? '') === String(user.id))
-  if (!wasIn && isIn) for (const c of cards) patchJoin(c.token, { inChat: true })
-  else if (wasIn && !isIn) for (const c of cards) patchJoin(c.token, { inChat: false })
+  if (!wasIn && isIn) for (const c of cards) patchJoin(c.token, { inChat: true, leftAt: undefined, leftCause: undefined })
+  else if (wasIn && !isIn) for (const c of cards) patchJoin(c.token, { inChat: false, leftAt: eventAt, leftCause: voluntary?'self':'removed' })
   membershipCache.delete(String(user.id))
   if(!wasIn&&isIn)communityOnboarding.joined(user.id,eventAt,Boolean(getBotUser(user.id)?.communityJoinedAt)||cards.some(c=>c.joinedAt))
   else if(wasIn&&!isIn)communityOnboarding.left(user.id,eventAt)
@@ -1044,8 +1046,7 @@ async function handleChatMember(event) {
     markJoined(user, resident, Date.now())
     await sendTelegramMessage(ADMIN_CHAT_ID, `✅ Вступил(а) в сообщество (подтверждено Telegram): ${[user.first_name, user.last_name].filter(Boolean).join(' ')}${user.username ? ` (@${user.username})` : ''}`, undefined, quiet()).catch(() => false)
   } else if (wasIn && !isIn) {
-    const voluntary = voluntaryDeparture(event)
-    patchJoin(resident.token, { leftAt: Date.now(), ...(resident.complimentary?.untilDeparture && voluntary ? { lifetime: false, complimentary: { ...resident.complimentary, revokedAt: Date.now() } } : {}) })
+    patchJoin(resident.token, { ...(resident.complimentary?.untilDeparture && voluntary ? { lifetime: false, complimentary: { ...resident.complimentary, revokedAt: eventAt } } : {}) })
     if (resident.complimentary?.untilDeparture && voluntary) {
       const old = getBotUser(user.id)
       if (old) updateBotUser(user.id, { tags: [...new Set((old.tags || []).filter(t => !['резидент_сообщества', 'бессрочный_доступ', 'проверка_подписки'].includes(t)).concat('бывший_резидент', 'доступ_закрыт'))], communityAccessStatus: 'closed' })
@@ -3449,8 +3450,12 @@ async function adminScreen(data, now, chatId) {
   if (data.startsWith('a:s:')) return seekersAction(data.split(':').slice(2), now, chatId)
   if (data.startsWith('a:x:')) return extrasAction(data.split(':').slice(2), now, chatId)
   const joins = listJoins()
-  const [, action, arg] = data.split(':')
+  const [, action, arg, arg2] = data.split(':')
   if (action === 'sec') return sectionScreen(arg)
+  if (action === 'registry' || action === 'regcard') {
+    const entries=residentRegistryEntries(withContacts(joins),TARIFFS,now)
+    return action==='registry'?residentRegistryScreen(entries,{filter:arg,page:arg2,now}):residentRegistryCard(entries,arg)
+  }
   if (action === 'subs') return subscribersScreen(joins, TARIFFS, { waiting: waitingJoins(joins, now).length, ended: endedJoins(joins, now).filter((j) => j.status === 'active').length })
   if (action === 'plan') return planScreen(joins, TARIFFS, arg, now)
   if (action === 'due') return dueScreen(joins, now, TARIFFS)
@@ -3503,6 +3508,10 @@ async function handleAdminCallback(query) {
   const isViewer = VIEWER_IDS.has(fromId)
   if (!chatId || !(isAdmin || isViewer) || !String(query.data ?? '').startsWith('a:')) {
     void answer()
+    return
+  }
+  if (/^a:(registry|regcard)(:|$)/.test(String(query.data)) && String(chatId)!==fromId) {
+    await answer('Откройте реестр в личном чате с ботом.')
     return
   }
   const mutating = MUTATING.test(query.data)
@@ -4603,7 +4612,7 @@ const ownerPaymentOptions = createPaymentOptionsOutreach({
 })
 if(BOT_TOKEN && process.env.TEST_HOOKS!=='1')setInterval(()=>afterResponse('owner-payment-options',()=>ownerPaymentOptions.process()),30000).unref()
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:fs.existsSync(newcomerQuestPath), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
+app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:1, residentRegistry:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:fs.existsSync(newcomerQuestPath), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
 
 const subscriptionOperations = {
   telegram: async (method, body) => {

@@ -38,6 +38,7 @@ export const MENU_KEYBOARD = [
 ]
 
 export const COMMUNITY_KEYBOARD = [
+  [{ text: '📋 Реестр резидентов', callback_data: 'a:registry:all:0' }],
   [
     { text: '👥 Подписчики', callback_data: 'a:subs' },
     { text: '⏭ Списания', callback_data: 'a:due' },
