@@ -955,11 +955,17 @@ function markJoined(from, join, at) {
  * Оплаты не нашли: заявку не трогаем, админу сообщение (одобрит вручную, если всё в порядке).
  */
 const newcomerQuestPath=path.join(import.meta.dirname,'data/community-assets/newcomer-quest.pdf')
+const LEGACY_NEWCOMER_PDF_SHA256='ac44f51bc9e8c68edaa14bfa0fbcfb41074cdd005a7d3f7d29acb99dd0609b54'
+function newcomerGuideReady(){
+  try{const pdf=fs.readFileSync(newcomerQuestPath);return pdf.subarray(0,5).equals(Buffer.from('%PDF-'))&&crypto.createHash('sha256').update(pdf).digest('hex')!==LEGACY_NEWCOMER_PDF_SHA256}
+  catch{return false}
+}
 const newcomerStore=createJsonStore('community-onboarding.json')
 async function sendNewcomerQuest(id,caption) {
   let pdf
   try{pdf=fs.readFileSync(newcomerQuestPath);if(!pdf.subarray(0,5).equals(Buffer.from('%PDF-')))return{retryable:true,errorCode:'pdf_invalid'}}
   catch{return{retryable:true,errorCode:'pdf_missing'}}
+  if(crypto.createHash('sha256').update(pdf).digest('hex')===LEGACY_NEWCOMER_PDF_SHA256)return{retryable:true,errorCode:'pdf_outdated'}
   const form=new FormData();form.append('chat_id',String(id));form.append('caption',caption);form.append('document',new Blob([pdf],{type:'application/pdf'}),'Гайд резидента.pdf')
   try{
     const response=await telegramFetch('sendDocument',{method:'POST',body:form}),body=await response.json().catch(()=>null)
@@ -4614,7 +4620,7 @@ const ownerPaymentOptions = createPaymentOptionsOutreach({
 })
 if(BOT_TOKEN && process.env.TEST_HOOKS!=='1')setInterval(()=>afterResponse('owner-payment-options',()=>ownerPaymentOptions.process()),30000).unref()
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:1, residentRegistry:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:fs.existsSync(newcomerQuestPath), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
+app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:1, residentRegistry:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:newcomerGuideReady(), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
 
 const subscriptionOperations = {
   telegram: async (method, body) => {
