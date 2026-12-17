@@ -960,7 +960,7 @@ async function sendNewcomerQuest(id,caption) {
   let pdf
   try{pdf=fs.readFileSync(newcomerQuestPath);if(!pdf.subarray(0,5).equals(Buffer.from('%PDF-')))return{retryable:true,errorCode:'pdf_invalid'}}
   catch{return{retryable:true,errorCode:'pdf_missing'}}
-  const form=new FormData();form.append('chat_id',String(id));form.append('caption',caption);form.append('document',new Blob([pdf],{type:'application/pdf'}),'Квест новичка.pdf')
+  const form=new FormData();form.append('chat_id',String(id));form.append('caption',caption);form.append('document',new Blob([pdf],{type:'application/pdf'}),'Гайд резидента.pdf')
   try{
     const response=await telegramFetch('sendDocument',{method:'POST',body:form}),body=await response.json().catch(()=>null)
     if(response.ok&&body?.ok===true&&body.result?.message_id)return{ok:true,messageId:body.result.message_id}
@@ -4127,25 +4127,27 @@ async function handleTelegramUpdate(update) {
     return
   }
   if (isAdmin && message?.document && !/^\/material\s+\S/i.test(message.caption ?? '')) {
-    await sendTelegramMessage(chatId, `Файл «${message.document.file_name ?? 'без имени'}» получен, но я не понял подпись${message.caption ? ` «${message.caption.slice(0, 60)}»` : ''}.\n\nЧек-лист новичка сообщества: подпись /material ${CHECKLIST_SLUG}\nВыгрузка из BotHelp: подпись /import\n\nPDF материалов маркетплейса бот больше не выдаёт: их загружают на сайт командой bash scripts/upload-material.sh.`)
+    await sendTelegramMessage(chatId, `Файл «${message.document.file_name ?? 'без имени'}» получен, но я не понял подпись${message.caption ? ` «${message.caption.slice(0, 60)}»` : ''}.\n\nГайд резидента: подпись /material ${CHECKLIST_SLUG}\nВыгрузка из BotHelp: подпись /import\n\nPDF материалов маркетплейса бот больше не выдаёт: их загружают на сайт командой bash scripts/upload-material.sh.`)
     return
   }
   if (isAdmin && message?.document) {
     const slug = message.caption.replace(/^\/material\s*/i, '').trim()
     if (slug !== CHECKLIST_SLUG) {
-      await sendTelegramMessage(chatId, `Через бота загружается только чек-лист новичка сообщества: /material ${CHECKLIST_SLUG}.\nPDF материалов маркетплейса загружают на сайт: bash scripts/upload-material.sh <адрес материала> <файл.pdf>.`)
+      await sendTelegramMessage(chatId, `Через бота загружается только гайд резидента: /material ${CHECKLIST_SLUG}.\nPDF материалов маркетплейса загружают на сайт: bash scripts/upload-material.sh <адрес материала> <файл.pdf>.`)
       return
     }
+    let pdfHash
     try{
       const pdf=await downloadTelegramFile(message.document.file_id)
       if(!pdf.subarray(0,5).equals(Buffer.from('%PDF-')))throw Error('not_pdf')
+      pdfHash=crypto.createHash('sha256').update(pdf).digest('hex')
       fs.mkdirSync(path.dirname(newcomerQuestPath),{recursive:true,mode:0o700})
       const temp=newcomerQuestPath+'.upload-'+crypto.randomBytes(5).toString('hex')
       try{fs.writeFileSync(temp,pdf,{mode:0o600,flag:'wx'});fs.renameSync(temp,newcomerQuestPath)}finally{fs.rmSync(temp,{force:true})}
-    }catch{await sendTelegramMessage(chatId,'Не удалось сохранить PDF чек-листа. Прежний файл сохранён. Пришлите PDF повторно с той же подписью.');return}
+    }catch{await sendTelegramMessage(chatId,'Не удалось сохранить PDF гайда резидента. Прежний файл сохранён. Пришлите PDF повторно с той же подписью.');return}
     setMaterialFile(slug, message.document.file_id, message.document.file_name)
     logAction(chatId, `input:material-file:${slug}`)
-    await sendTelegramMessage(chatId, `✅ Файл «${message.document.file_name}» сохранён для чек-листа новичка сообщества — теперь бот будет отправлять его новым резидентам.`)
+    await sendTelegramMessage(chatId, `✅ Гайд «${message.document.file_name}» сохранён в закрытой папке сообщества — теперь бот будет отправлять его новым резидентам.\nSHA-256: ${pdfHash}`)
     return
   }
   if (isAdmin && text === '/cancel') {

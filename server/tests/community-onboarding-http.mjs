@@ -23,7 +23,7 @@ export async function runCommunityOnboarding({root,request,hook,read,check,wait,
  await hook('processCommunityOnboarding',{clock:start+599999})
  check('no PDF is sent before ten full minutes',()=>assert.equal(docs().length,0))
  await hook('processCommunityOnboarding',{clock:start+600000})
- check('one PDF with the expected bytes, filename and welcome caption is sent',()=>{const sent=docs();assert.equal(sent.length,1);assert.equal(sent[0].body.chat_id,id);assert.equal(sent[0].body.document.filename,'Квест новичка.pdf');assert.equal(sent[0].body.document.sha256,crypto.createHash('sha256').update(pdf).digest('hex'));assert.ok(sent[0].body.caption.includes('Квест новичка'));assert.equal(queue()[id].state,'delivered')})
+ check('one PDF with the expected bytes, filename and welcome caption is sent',()=>{const sent=docs();assert.equal(sent.length,1);assert.equal(sent[0].body.chat_id,id);assert.equal(sent[0].body.document.filename,'Гайд резидента.pdf');assert.equal(sent[0].body.document.sha256,crypto.createHash('sha256').update(pdf).digest('hex'));assert.ok(sent[0].body.caption.includes('гайд резидента'));assert.equal(queue()[id].state,'delivered')})
  await hook('processCommunityOnboarding');await request('/api/telegram/webhook',event(id,start+600000));await hook('processCommunityOnboarding')
  check('repeat ticks and repeated entry events do not resend the PDF',()=>assert.equal(docs().length,1))
  members[manual].status='restricted';members[manual].is_member=true;saveMembers();await request('/api/telegram/webhook',event(manual,start+600000,'left','restricted'));await wait(50)
