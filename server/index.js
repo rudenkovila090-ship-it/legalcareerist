@@ -3943,7 +3943,7 @@ async function handleResidentCallback(query) {
   if(action==='plans')return editOrSend(query,tariffChoicesScreen())
   if(action==='renew'&&listJoins().some(j=>String(j.tgUserId)===String(chatId)&&j.paid&&j.tariffChange?.startsAt>Date.now()))return editOrSend(query,{text:'Следующий период уже оплачен. Повторно оплачивать не нужно.',keyboard:[[{text:'Моя подписка',callback_data:'r:sub'}]]})
   if (action !== 'cancelyes') userFlows.delete(String(chatId))
-  if (join.eventGift && ['sub','set','renew','cancel','cancelyes','card'].includes(action)) return editOrSend(query,eventCommunityGifts.screen(chatId))
+  if (join.eventGift && ['sub','set','renew','cancel','cancelyes','card','cardok'].includes(action)) return editOrSend(query,eventCommunityGifts.screen(chatId))
   if (action === 'site') {
     await sendLinkCode(chatId, null)
     return
@@ -3958,7 +3958,7 @@ async function handleResidentCallback(query) {
       catch { screen = { text: 'Нужно проверить прежний тариф и отключение прежнего автосписания. Обратитесь в поддержку; новая подписка по повышенной цене автоматически не создаётся.', keyboard: CHARGE_FAILED_KEYBOARD } }
     }
   }
-  else if (action === 'card') screen = { text: 'Для смены карты обратитесь в поддержку. Номер карты, CVV и коды банка присылать не нужно. Обновление платёжных данных выполняется через безопасный способ Prodamus, доступность которого проверит поддержка. Закреплённая цена сохраняется.', keyboard: CHARGE_FAILED_KEYBOARD }
+  else if (action === 'card' || action === 'cardok') screen = await cardChangeScreen(chatId,user,join,action==='cardok')
   else if (action === 'hist') screen = paymentsScreen(join)
   else if (action === 'sub') {
     screen=subscriptionScreen(join,TARIFFS,Date.now(),siteLink(SITE_URL,'/community','bot_cabinet','#join'))
@@ -4556,18 +4556,31 @@ console.log(`[mail] почта для писем клиентам: ${mailConfigu
 
 const tariffChangesStore=createJsonStore('tariff-change-requests.json')
 const prepareTariffChange=createTariffChange({load:()=>tariffChangesStore.load(),save:v=>tariffChangesStore.save(v),list:listJoins,create:createPendingJoin,patch:patchJoin,tariffs:TARIFFS,
-  stop:join=>cancelSubscription(join,'Смена тарифа по запросу участника',{source:'tariff_change'}),
+  stop:(join,purpose)=>cancelSubscription(join,purpose==='card_change'?'Переоформление подписки с новой карты':'Смена тарифа по запросу участника',{source:purpose}),
   checkout:({tariff,token,id,user,startsAt,expiresAt})=>createPaymentLink({tariffId:tariff,checkoutToken:token,tgUserId:id,name:[user.firstName,user.lastName].filter(Boolean).join(' '),telegram:user.username?'@'+user.username:'',phone:user.phone,email:user.email,startsAt,expiresAt,urlSuccess:`${SITE_URL}/community/success?token=${token}`})
 })
 function tariffChoicesScreen() { return {text:'Выбери новый срок подписки. Новый период начнётся после текущего оплаченного периода, оплата производится при выборе. Перед оплатой покажем условия перехода.',keyboard:[...Object.entries(TARIFFS).map(([id,t])=>[{text:`${t.period} · ${t.price} ₽`,callback_data:`u:change:${id}`}]),[{text:'Главное меню',callback_data:'u:menu'}]]} }
-async function tariffChangeScreen(chatId,user,tariff,confirmed=false) {
+async function tariffChangeScreen(chatId,user,tariff,confirmed=false,purpose='tariff_change') {
   if(!Object.hasOwn(TARIFFS,tariff))return tariffChoicesScreen()
   try{
     const startsAt=tariffChangeStart(listJoins(),chatId),plan=TARIFFS[tariff]
     if(!confirmed)return {text:`${plan.period} — ${plan.price} ₽ за весь период.\nОплата сейчас. Начало нового периода: ${startsAt?preciseMoscowTime(startsAt):'после подтверждения оплаты'}.\n\nПеред созданием ссылки отключим прежнее автопродление. Если ты не завершишь оплату, прежнее автопродление останется отключённым. Оплаченный доступ сохранится. Новая подписка продлевается автоматически с выбранной периодичностью.`,keyboard:[[{text:'Подтвердить и перейти к оплате',callback_data:`u:changeok:${tariff}`}],[{text:'Назад',callback_data:'u:plans'}]]}
-    const result=await prepareTariffChange(chatId,tariff,user)
+    const result=await prepareTariffChange(chatId,tariff,user,{purpose})
     return {text:`Ссылка готова: ${plan.period}, ${plan.price} ₽. Оплата сейчас. Новый срок начнётся ${result.startsAt?preciseMoscowTime(result.startsAt):'после подтверждения оплаты'}. Ссылка действует 15 минут.`,keyboard:[[{text:'Оплатить выбранный тариф',url:result.url}],[{text:'Поддержка',callback_data:'u:support'}]]}
-  }catch(error){const messages={billing_period_changed:'Срок текущей подписки изменился. Дождись окончания срока прежней платёжной ссылки и открой выбор тарифа заново.',future_tariff_already_paid:'Следующий период уже оплачен. Повторная покупка не нужна.',subscription_period_unknown:'Сначала нужно уточнить срок текущей подписки в поддержке.',checkout_already_prepared:'Уже подготовлена ссылка на другой тариф. Заверши оплату по ней или дождись окончания её 15-минутного срока.',tariff_already_active:'Этот тариф уже действует. Выбери другой срок.',paid_period_ending_retry:'Текущий период заканчивается в ближайшую минуту. Открой выбор тарифов после его окончания.',provider_cancellation_unconfirmed:'Не удалось подтвердить отключение прежнего автосписания. Новая платёжная ссылка не создана. Обратись в поддержку.'};return {text:messages[error.message]||'Не удалось подготовить переход. Обратись в поддержку для проверки подписки.',keyboard:[[{text:'Поддержка',callback_data:'u:support'}],[{text:'Тарифы',callback_data:'u:plans'}]]}}
+  }catch(error){const messages={billing_period_changed:'Срок текущей подписки изменился. Дождись окончания срока прежней платёжной ссылки и открой выбор тарифа заново.',future_tariff_already_paid:'Следующий период уже оплачен. Повторная покупка не нужна.',subscription_period_unknown:'Сначала нужно уточнить срок текущей подписки в поддержке.',checkout_already_prepared:'Уже подготовлена ссылка на другой тариф. Заверши оплату по ней или дождись окончания её 15-минутного срока.',tariff_already_active:'Этот тариф уже действует. Выбери другой срок.',paid_period_ending_retry:'Текущий период заканчивается в ближайшую минуту. Открой выбор тарифов после его окончания.',provider_cancellation_unconfirmed:'Не удалось подтвердить отключение прежнего автосписания. Новая платёжная ссылка не создана. Обратись в поддержку.',card_plan_unknown:'Не удалось подтвердить прежний тариф. Обратись в поддержку.',card_price_needs_review:'Для этого тарифа действует особая цена. Поддержка поможет переоформить подписку без её потери.'};return {text:messages[error.message]||'Не удалось подготовить переход. Обратись в поддержку для проверки подписки.',keyboard:[[{text:'Поддержка',callback_data:'u:support'}],[{text:'Тарифы',callback_data:'u:plans'}]]}}
+}
+async function cardChangeScreen(chatId,user,join,confirmed=false) {
+  const plan=TARIFFS[join.tariffId],locked=priceEntitlement(join)
+  if(!plan||!locked?.subscriptionId||Number(locked.amount)!==Number(plan.price)||String(locked.subscriptionId)!==String(plan.subscription))return {text:'Для этой подписки нужно уточнить прежнюю цену и договор Prodamus. Напиши в поддержку. Данные карты в чат не присылай.',keyboard:CHARGE_FAILED_KEYBOARD}
+  if(!confirmed){
+    try{
+      const startsAt=tariffChangeStart(listJoins(),chatId)
+      return {text:`Смена карты для тарифа «${plan.period}» · ${plan.price} ₽. Prodamus не переносит карту в действующем договоре. Мы отключим старое автосписание и откроем новую защищённую оплату.\n\nОплата с новой карты пройдёт сейчас. ${startsAt?`Новый оплаченный период начнётся ${preciseMoscowTime(startsAt)}. До этого сохранится текущий оплаченный срок.`:'Новый период начнётся после подтверждения оплаты.'}\n\nЕсли не завершить оплату, старое автосписание останется отключённым. При неудачном списании доступ сохраняется до показанной в подписке даты дополнительного времени. Новая подписка будет продлеваться автоматически. Номер карты и коды банка боту не отправляй.`,keyboard:[[{text:'Подтвердить смену карты',callback_data:'r:cardok'}],[{text:'Моя подписка',callback_data:'r:sub'}]]}
+    }catch(error){return {text:error.message==='future_tariff_already_paid'?'Следующий период уже оплачен. Ещё одну подписку оформлять не нужно.':error.message==='subscription_period_unknown'?'Нужно уточнить срок текущей подписки в поддержке.':'Не удалось подготовить смену карты. Обратись в поддержку.',keyboard:CHARGE_FAILED_KEYBOARD}}
+  }
+  const result=await tariffChangeScreen(chatId,user,join.tariffId,true,'card_change')
+  if(result.keyboard?.[0]?.[0]?.url)result.text=result.text.replace('Ссылка готова:','Ссылка для оплаты с новой карты готова:')
+  return result
 }
 
 const ownerPaymentOptionsStore = createJsonStore('owner-payment-options.json')

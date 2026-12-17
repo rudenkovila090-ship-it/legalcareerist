@@ -124,9 +124,9 @@ export function composeChargeDoneMail({ name, amount, paidAt, nextPaymentAt, sit
 export function composeChargeFailedMail({ name, amount, chargeAt, graceUntil, siteUrl, botUsername, supportHandle }) {
   const title = `Не получилось списать оплату за подписку на сообщество «Карьерный юрист»${amount ? ` (${rub(amount)})` : ''}, списание было назначено на ${date(chargeAt)}.`
   const lines = [
-    'Возможно, банк отклонил платёж или у карты закончился срок. Проверьте карту и баланс: платёжная система повторяет попытки списания несколько дней.',
+    'Возможно, банк отклонил платёж или карта больше не действует. Проверьте карту и баланс. Prodamus может повторить попытку согласно настройкам подписки.',
     chargeAt ? `Дополнительный доступ сохраняется до ${preciseMoscowTime(graceUntil ?? (Number(chargeAt) + graceDays() * 86400000))}. Прежняя цена сохраняется и после окончания доступа.` : 'Дату окончания проверит поддержка.',
-    `Если карта устарела или её нужно сменить, напишите в поддержку (${supportHandle}) или нажмите «Сменить карту» в личном кабинете: мы поможем, чтобы подписка не прервалась.`,
+    `Если нужна другая карта, откройте бота и в разделе «Моя подписка» нажмите «Оплатить с другой карты». Он покажет условия новой оплаты. Для особых тарифов обратитесь в поддержку (${supportHandle}).`,
   ]
   const { text, html } = shell({ name, siteUrl, botUsername, supportHandle, title, lines })
   return { subject: 'Не удалось списать оплату за подписку', text, html }

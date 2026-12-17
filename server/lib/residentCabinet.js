@@ -82,7 +82,7 @@ export function subscriptionScreen(join, tariffs, now = Date.now(), payUrl = '')
   if(!join.lifetime&&!join.eventGift&&!join.complimentary)keyboard.push([{text:'Выбрать другой тариф',callback_data:'r:plans'}])
   if (priceEntitlement(join)?.subscriptionId && (inGrace(join, now) || !hasAccess(join, now) || join.status === 'cancelled' || join.oneTime)) keyboard.push([{ text: 'Продлить по закреплённой цене', callback_data: 'r:renew' }])
   else if ((!hasAccess(join, now) || join.status === 'cancelled') && payUrl) keyboard.push([{ text: 'Проверить прежнюю цену — поддержка', callback_data: 'u:support' }])
-  keyboard.push([{ text: 'Смена карты через поддержку', callback_data: 'r:card' }])
+  keyboard.push([{ text: '💳 Оплатить с другой карты', callback_data: 'r:card' }])
   keyboard.push(BACK_ROW)
   return { text: lines.join('\n'), keyboard }
 }

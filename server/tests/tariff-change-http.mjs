@@ -3,9 +3,9 @@ import path from 'node:path'
 import assert from 'node:assert/strict'
 
 export async function runTariffChange({root,request,hook,read,check,wait,pathToFileURL}) {
- const now=Date.parse('2026-12-17T15:00:00+03:00'),start=Date.parse('2026-12-27T15:00:00+03:00'),next=Date.parse('2027-03-27T15:00:00+03:00'),id='900008108'
+ const now=Date.parse('2026-12-17T15:00:00+03:00'),start=Date.parse('2026-12-27T15:00:00+03:00'),next=Date.parse('2027-03-27T15:00:00+03:00'),id='900008108',DAY=86400000
  await hook('',{clock:now});fs.writeFileSync(path.join(root,'telegram-ok'),'');fs.writeFileSync(path.join(root,'prodamus-cancel-ok'),'')
- const users=await import(pathToFileURL(path.join(root,'lib/botUsers.js'))),joins=await import(pathToFileURL(path.join(root,'lib/store.js'))),{HmacHelper}=await import(pathToFileURL(path.join(root,'lib/hmac.js'))),{hasAccess}=await import(pathToFileURL(path.join(root,'lib/subscriptionAccess.js')))
+ const users=await import(pathToFileURL(path.join(root,'lib/botUsers.js'))),joins=await import(pathToFileURL(path.join(root,'lib/store.js'))),{HmacHelper}=await import(pathToFileURL(path.join(root,'lib/hmac.js'))),{hasAccess,accessUntil}=await import(pathToFileURL(path.join(root,'lib/subscriptionAccess.js')))
  users.touchBotUser({id,first_name:'Synthetic',username:'synthetic_change'});users.giveConsent(id)
  const token=joins.createPendingJoin({tariffId:'1m',name:'Synthetic',telegram:'@synthetic_change'});joins.setTgUserId(token,id)
  const old={payment_status:'success',date:new Date(now-20*86400000).toISOString(),sum:'690',order_id:'change-old',tg_user_id:id,subscription:{id:'2854597',profile_id:'old-contract',payment_num:'1',date_next_payment:new Date(start).toISOString()}}
@@ -50,4 +50,34 @@ export async function runTariffChange({root,request,hook,read,check,wait,pathToF
   const following=Date.parse('2027-06-27T15:00:00+03:00'),renewal={...payment,date:new Date(next+1000).toISOString(),order_id:'change-renewal',subscription:{...payment.subscription,payment_num:'2',date_next_payment:new Date(following).toISOString()}}
   await request('/api/prodamus/webhook',renewal,{sign:HmacHelper.create(renewal,'test-no-real-provider')});await wait(200)
   check('later recurring payment advances the period instead of reusing the original future end',()=>{const j=joins.getJoin(prepared.token);assert.equal(j.nextPaymentAt,following);assert.equal(j.payments.length,2)})
+  const cardId='900008115',cardToken=joins.createPendingJoin({tariffId:'1m',name:'Card holder',telegram:'@card_holder'})
+  joins.setTgUserId(cardToken,cardId);users.touchBotUser({id:cardId,first_name:'Card',username:'card_holder'});users.giveConsent(cardId)
+  const cardOld={...old,order_id:'card-old',tg_user_id:cardId,subscription:{...old.subscription,profile_id:'card-old-contract'}}
+  await request('/api/prodamus/webhook',cardOld,{sign:HmacHelper.create(cardOld,'test-no-real-provider')});await wait(200)
+  const cardTap=async data=>{event++;await request('/api/telegram/webhook',{update_id:event,callback_query:{id:String(event),data,from:{id:Number(cardId),first_name:'Card',username:'card_holder'},message:{message_id:event,chat:{id:Number(cardId),type:'private'}}}});await wait(200)}
+  const oldStops=fs.readFileSync(path.join(root,'prodamus-stop-requests.jsonl'),'utf8').trim().split('\n').length
+  await cardTap('r:card')
+  check('opening card replacement does not stop recurring charges',()=>assert.equal(fs.readFileSync(path.join(root,'prodamus-stop-requests.jsonl'),'utf8').trim().split('\n').length,oldStops))
+  await cardTap('r:cardok')
+  const cardRequest=read('tariff-change-requests.json')[cardId],cardCheckout=fs.readFileSync(path.join(root,'checkout-requests.jsonl'),'utf8').trim().split('\n').map(JSON.parse).at(-1)
+  check('confirmed same-plan card replacement stops the old charge and schedules the next period',()=>{assert.equal(cardRequest.purpose,'card_change');assert.equal(cardRequest.tariff,'1m');assert.equal(cardRequest.startsAt,start);assert.equal(cardCheckout.subscription,'2854597');assert.equal(cardCheckout.subscription_date_start,'2026-12-27 15:00');assert.equal(joins.getJoin(cardToken).cancellation.source,'card_change');assert.equal(hasAccess(joins.getJoin(cardToken),now),true)})
+  const cardNext=Date.parse('2027-01-27T15:00:00+03:00'),cardPayment={...cardOld,order_id:'card-new',date:new Date(now+2000).toISOString(),customer_extra:cardCheckout.customer_extra,subscription:{...cardOld.subscription,profile_id:'card-new-contract',payment_num:'1',date_next_payment:new Date(cardNext).toISOString()}}
+  await request('/api/prodamus/webhook',cardPayment,{sign:HmacHelper.create(cardPayment,'test-no-real-provider')});await wait(200)
+  check('new card payment is recorded now without replacing old paid access',()=>{const nextCard=joins.getJoin(cardRequest.token),oldCard=joins.getJoin(cardToken);assert.equal(nextCard.paid,true);assert.equal(nextCard.nextPaymentAt,cardNext);assert.equal(hasAccess(nextCard,start-1),false);assert.equal(hasAccess(nextCard,start),true);assert.equal(oldCard.nextPaymentAt,start)})
+  const failedId='900008116',failedToken=joins.createPendingJoin({tariffId:'1m',name:'Failed card'})
+  joins.setTgUserId(failedToken,failedId);users.touchBotUser({id:failedId,first_name:'Failed'});users.giveConsent(failedId)
+  const failedOld={...old,order_id:'failed-card-old',tg_user_id:failedId,subscription:{...old.subscription,profile_id:'failed-card-contract'}}
+  await request('/api/prodamus/webhook',failedOld,{sign:HmacHelper.create(failedOld,'test-no-real-provider')});await wait(200)
+  await hook('',{clock:start+1000})
+  const failure={payment_status:'fail',date:new Date(start+1000).toISOString(),tg_user_id:failedId,subscription:{id:'2854597',profile_id:'failed-card-contract',type:'notification',notification_code:'auto_payment',error_code:'insufficient_funds',current_attempt:'1',last_attempt:'no'}}
+  await request('/api/prodamus/webhook',failure,{sign:HmacHelper.create(failure,'test-no-real-provider')});await wait(200)
+  check('verified failed automatic charge keeps the three-day access window',()=>{const j=joins.getJoin(failedToken);assert.equal(j.nextPaymentAt,start);assert.equal(j.payments.length,1);assert.equal(j.lastChargeFailure?.verified,true);assert.equal(accessUntil(j),start+3*DAY);assert.equal(hasAccess(j,start+1000),true)})
+  const failTap=async data=>{event++;await request('/api/telegram/webhook',{update_id:event,callback_query:{id:String(event),data,from:{id:Number(failedId),first_name:'Failed'},message:{message_id:event,chat:{id:Number(failedId),type:'private'}}}});await wait(200)}
+  await failTap('r:card');await failTap('r:cardok')
+  const failedRequest=read('tariff-change-requests.json')[failedId]
+  check('replacing an empty or inactive card preserves grace until new payment',()=>{const j=joins.getJoin(failedToken);assert.equal(failedRequest.purpose,'card_change');assert.equal(failedRequest.startsAt,null);assert.equal(j.cancellation.source,'card_change');assert.equal(accessUntil(j),start+3*DAY);assert.equal(hasAccess(j,start+2000),true);assert.equal(joins.getJoin(failedRequest.token).paid,false)})
+  const failedCheckout=fs.readFileSync(path.join(root,'checkout-requests.jsonl'),'utf8').trim().split('\n').map(JSON.parse).at(-1)
+  const recovered={...failedOld,order_id:'failed-card-recovered',date:new Date(start+3000).toISOString(),customer_extra:failedCheckout.customer_extra,subscription:{...failedOld.subscription,profile_id:'failed-card-new-contract',payment_num:'1',date_next_payment:new Date(cardNext).toISOString()}}
+  await request('/api/prodamus/webhook',recovered,{sign:HmacHelper.create(recovered,'test-no-real-provider')});await wait(200)
+  check('payment from the replacement card starts a new paid period during grace',()=>{const j=joins.getJoin(failedRequest.token);assert.equal(j.paid,true);assert.equal(j.nextPaymentAt,cardNext);assert.equal(j.payments.length,1);assert.equal(hasAccess(j,start+4000),true);assert.equal(joins.getJoin(failedToken).payments.length,1)})
 }

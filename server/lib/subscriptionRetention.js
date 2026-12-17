@@ -12,7 +12,7 @@ export function prepareRetentionOffer(join, now = Date.now()) {
 }
 
 export function retentionOfferView(join, now = Date.now()) {
-  if(['tariff_change','tariff_schedule_review'].includes(join?.cancellation?.source))return null
+  if(['tariff_change','card_change','tariff_schedule_review'].includes(join?.cancellation?.source))return null
   const offer = join?.retentionOffer, end = accessUntil(join)
   if (!offer || join.status !== 'cancelled' || !join.cancellation?.confirmed || !end || (now < end - DAY && !offer.claimedAt && !offer.redeemedAt)) return null
   const plan = retentionPlans()[offer.baseSubscriptionId]
