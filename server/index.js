@@ -60,6 +60,7 @@ import cors from 'cors'
 import multer from 'multer'
 import { createPaymentLink, TARIFFS, tariffIdBySubscriptionId, createProductPaymentLink, MATERIALS, setSubscriptionActivity, createEventPaymentLink, allSecretKeys, payformSummary } from './lib/prodamus.js'
 import { HmacHelper } from './lib/hmac.js'
+import { createTariffChange, tariffChangeStart } from './lib/tariffChange.js'
 import { createPaymentOptionsOutreach } from './lib/paymentOptionsOutreach.js'
 import { createPendingJoin, createOrphanJoin, listJoins, setTgUserId, removeJoin, findJoinForPayment, findPaidJoin, recordPayment, setSubscriptionActive, markReminded, getJoin, setCancelReason, setJoinField, patchJoin, extendSubscription, createLifetimeJoin } from './lib/store.js'
 import { normalizePhone, createJsonStore } from './lib/jsonStore.js'
@@ -627,7 +628,14 @@ async function handleSubscriptionPayment(body, phone, receivedAt = Date.now()) {
   const prodamusNext = pickNextPaymentDate(subscription, paidAt)
   // A known recurring plan remains recurring even when a next-charge date is absent.
   const oneTime = false
-  const nextPaymentAt = prodamusNext ?? (tariff ? addMonths(paidAt, tariff.months) : oneTime ? paidAt + 30 * 24 * 3600 * 1000 : null)
+  if(!match.join.paid&&match.join.tariffChange?.startsAt){
+    const change=match.join.tariffChange
+    const revised=Math.ceil(Math.max(change.startsAt,...(change.sourceTokens||[]).map(t=>Number(getJoin(t)?.nextPaymentAt)||0))/60000)*60000
+    if(revised>change.startsAt){patchJoin(match.join.token,{tariffChange:{...change,startsAt:revised,periodChangedAfterCheckout:true}});match.join=getJoin(match.join.token)}
+  }
+  const scheduledEnd = !match.join.paid && match.join.tariffChange?.startsAt && tariff ? addMonths(Number(match.join.tariffChange.startsAt),tariff.months) : null
+  const scheduleMismatch = Boolean(scheduledEnd && prodamusNext && Math.abs(scheduledEnd-prodamusNext)>60000)
+  const nextPaymentAt = scheduledEnd || prodamusNext || (tariff ? addMonths(paidAt, tariff.months) : oneTime ? paidAt + 30 * 24 * 3600 * 1000 : null)
   const result = recordPayment(match.join.token, { tariffId, amount, paidAt, orderKey, nextPaymentAt, profileId, tgUserId, paymentNum, subscriptionId: subscription.id, subscriptionName, oneTime, enqueueConfirmation: true })
   if (!result) {
     console.error('[prodamus] не удалось записать платёж — карточка не найдена:', match.join.token)
@@ -661,13 +669,18 @@ async function handleSubscriptionPayment(body, phone, receivedAt = Date.now()) {
     await sendTelegramMessage(ADMIN_CHAT_ID, 'Получено запоздавшее уведомление Prodamus об оплате. Платёж добавлен в историю; текущий оплаченный срок сохранён.', undefined, quiet()).catch(() => false)
     return
   }
-  patchJoin(rec.token, { nextPaymentSource: prodamusNext ? 'prodamus' : nextPaymentAt ? 'calculated' : 'unknown' })
+  patchJoin(rec.token, { nextPaymentSource: scheduledEnd ? 'tariff_change_contract' : prodamusNext ? 'prodamus' : nextPaymentAt ? 'calculated' : 'unknown' })
   console.log(`[prodamus] оплата учтена: ${rec.token} (${result.kind}, платёж №${result.number}), следующее списание:`, nextPaymentAt ? new Date(nextPaymentAt).toISOString() : 'неизвестно')
-
-  await communityAdmission.process()
 
   // Первая оплата: личная ссылка на вступление и письмо с ней (и сроками, и тем, как отключить подписку).
   const adminLines = []
+  if(scheduleMismatch){
+    let stopped=false
+    try{stopped=(await cancelSubscription(getJoin(rec.token),'Проверка графика нового тарифа',{source:'tariff_schedule_review'})).confirmed}catch{}
+    patchJoin(rec.token,{billingScheduleReview:{expectedEnd:scheduledEnd,providerEnd:prodamusNext,stopConfirmed:stopped,at:Date.now()},...(stopped?{oneTime:true,cancellation:{confirmed:true,source:'tariff_schedule_review',confirmedAt:Date.now(),accessUntil:scheduledEnd}}:{})})
+    adminLines.push(`⚠️ Новый тариф оплачен, но Prodamus указал другой график. Оплаченный срок сохранён до ${preciseMoscowTime(scheduledEnd)}. ${stopped?'Автопродление отключено до проверки.':'НЕ УДАЛОСЬ подтвердить отключение автопродления — срочно проверьте договор.'}`)
+  }
+  await communityAdmission.process()
   if (recoveryPeriodReview) adminLines.push(`⚠️ Восстановление: дата следующего списания Prodamus отличается от нового оплачиваемого периода. Ожидаемый конец: ${preciseMoscowTime(expectedRecoveryEnd)}. Проверьте расписание в Prodamus; платёж записан, старую историю не меняли.`)
   if (recoveryDateReview) adminLines.push('⚠️ Восстановление: Prodamus не передал достоверную дату оплаты. Начало пока записано по времени получения; требуется сверка.')
   const promisedAmount = String(rec.retentionCheckout?.subscriptionId) === String(subscription.id) && rec.retentionOffer
@@ -690,7 +703,7 @@ async function handleSubscriptionPayment(body, phone, receivedAt = Date.now()) {
     }
   }
   // Renewals restore resident tags too (including a payment received after expiry).
-  if (rec.tgUserId) syncResidentMetadata(rec, rec.tgUserId)
+  if (rec.tgUserId) {const active=hasAccess(rec)?rec:residentByTelegramId(rec.tgUserId);if(active&&hasAccess(active))syncResidentMetadata(active,rec.tgUserId)}
 
   const saved=getJoin(rec.token)
   patchJoin(rec.token,{adminPaymentNotices:(saved.adminPaymentNotices||[]).map(n=>n.id===orderKey?{...n,extra:adminLines,orphan}:n)})
@@ -891,6 +904,7 @@ async function unbanForReturn(join) {
  */
 async function sendInviteLink(chatId, join) {
   if (!hasAccess(join)) return false
+  syncResidentMetadata(join,chatId)
   const url = communityInviteUrl()
   if (join?.inChat === true) {
     return await sendTelegramMessage(chatId, 'Подписка привязана ✅ Ты уже в закрытом чате сообщества.', [[{ text: 'Личный кабинет', callback_data: 'r:menu' }]])
@@ -2004,6 +2018,9 @@ app.post('/api/community/subscribe', async (req, res) => {
   if (!EMAIL_RE.test(email)) return res.status(400).json({ ok: false, error: 'email_required' })
   if (!telegram) return res.status(400).json({ ok: false, error: 'telegram_required' })
 
+  const existingSubscriber=listJoins().some(j=>j.paid&&!j.complimentary&&!j.eventGift&&normalizeCommunityUsername(j.telegram)===normalizeCommunityUsername(telegram)&&(Number(j.nextPaymentAt)>Date.now()||(!j.oneTime&&j.status==='active')))
+  if(existingSubscriber)return res.json({ok:true,url:`https://t.me/${BOT_USERNAME}?start=change_${tariffId}`})
+
   let promoCode, checkoutQuote
   try { promoCode = normalizeCommunityPromo(req.body.promoCode);checkoutQuote=communityCheckoutQuote({tariffId,promoCode,basePlan:TARIFFS[tariffId]}) }
   catch(e) { return res.status(e.message==='promo_configuration_unavailable'?503:400).json({ok:false,error:e.message==='promo_not_available'?'promo_not_available':e.message==='promo_configuration_unavailable'?'promo_configuration_unavailable':'invalid_promo_code'}) }
@@ -2058,7 +2075,7 @@ app.get('/api/community/access', (req, res) => {
   const join = getJoin(token)
   if (!join || join.lifetime) return res.json({ ok: true, known: false, paid: false })
   if (!join.paid) return res.json({ ok: true, known: true, paid: false })
-  const url = hasAccess(join) && communityInviteUrl() ? `https://t.me/${BOT_USERNAME}?start=access_${token}` : ''
+  const url = (hasAccess(join) || (join.paid&&join.tariffChange?.startsAt>Date.now())) && communityInviteUrl() ? `https://t.me/${BOT_USERNAME}?start=access_${token}` : ''
   res.json({ ok: true, known: true, paid: true, joined: Boolean(join.joinedAt), telegram: join.telegram || '', invite: url ? { url } : null })
 })
 
@@ -3756,9 +3773,21 @@ async function handleUserCallback(query) {
   // Без согласия на обработку ПД остальные кнопки воронки недоступны — показываем нужный шаг.
   if (!user.consentAt) return reply(flowScreen(user))
   if (eventGiftReady(user) && user.eventGiftPendingCode && ['consent','g','mail1','mail0'].includes(action)) return activateEventGift(chatId,user,user.eventGiftPendingCode,query)
+  if(user.pendingTariffChoice&&user.consentAt){const chosen=user.pendingTariffChoice;updateBotUser(chatId,{pendingTariffChoice:undefined});return reply(await tariffChangeScreen(chatId,user,chosen))}
   if (action === 'consent' || action === 'g' || action === 'mail1' || action === 'mail0') return reply(flowScreen(user))
 
   switch (action) {
+    case 'futurecancel':
+    case 'futurecancelok': {
+      const next=listJoins().find(j=>String(j.tgUserId)===String(chatId)&&j.paid&&j.tariffChange?.startsAt>Date.now())
+      if(!next)return reply({text:'Не нашли оплаченный следующий период.',keyboard:[[{text:'Меню',callback_data:'u:menu'}]]})
+      if(action==='futurecancel')return reply({text:'Отключить автопродление следующего тарифа? Уже оплаченный период начнётся в назначенную дату и сохранится до конца.',keyboard:[[{text:'Да, отключить автопродление',callback_data:'u:futurecancelok'}],[{text:'Назад',callback_data:'r:sub'}]]})
+      const result=await cancelSubscription(next,'Отключение автопродления следующего тарифа',{voluntary:true,source:'bot'})
+      return reply({text:result.confirmed?'Автопродление следующего тарифа отключено. Уже оплаченный период сохранён.':'Не удалось подтвердить отключение. Обратись в поддержку для проверки договора.',keyboard:[[{text:'Моя подписка',callback_data:'r:sub'}],[{text:'Поддержка',callback_data:'u:support'}]]})
+    }
+    case 'plans': return reply(tariffChoicesScreen())
+    case 'change': return reply(await tariffChangeScreen(chatId,user,arg))
+    case 'changeok': return reply(await tariffChangeScreen(chatId,user,arg,true))
     case 'support':
     case 'contact':
       // «Поддержка» сразу просит написать вопрос: следующее сообщение человека уходит админу.
@@ -3910,6 +3939,7 @@ async function handleResidentCallback(query) {
     return
   }
   const [, action] = String(query.data).split(':')
+  if(action==='plans')return editOrSend(query,tariffChoicesScreen())
   if (action !== 'cancelyes') userFlows.delete(String(chatId))
   if (join.eventGift && ['sub','set','renew','cancel','cancelyes','card'].includes(action)) return editOrSend(query,eventCommunityGifts.screen(chatId))
   if (action === 'site') {
@@ -3928,7 +3958,14 @@ async function handleResidentCallback(query) {
   }
   else if (action === 'card') screen = { text: 'Для смены карты обратитесь в поддержку. Номер карты, CVV и коды банка присылать не нужно. Обновление платёжных данных выполняется через безопасный способ Prodamus, доступность которого проверит поддержка. Закреплённая цена сохраняется.', keyboard: CHARGE_FAILED_KEYBOARD }
   else if (action === 'hist') screen = paymentsScreen(join)
-  else if (action === 'sub') screen = subscriptionScreen(join, TARIFFS, Date.now(), siteLink(SITE_URL, '/community', 'bot_cabinet', '#join'))
+  else if (action === 'sub') {
+    screen=subscriptionScreen(join,TARIFFS,Date.now(),siteLink(SITE_URL,'/community','bot_cabinet','#join'))
+    const upcoming=listJoins().find(j=>String(j.tgUserId)===String(chatId)&&j.paid&&j.tariffChange?.startsAt>Date.now())
+    if(upcoming){
+      screen.text+=`\n\nСледующий период уже оплачен: ${TARIFFS[upcoming.tariffId]?.period || 'новый тариф'}. Начало: ${preciseMoscowTime(upcoming.tariffChange.startsAt)}.${upcoming.status==='cancelled'?' Автопродление отключено.':''}`
+      if(upcoming.status==='active'&&!upcoming.oneTime)screen.keyboard.unshift([{text:'Автопродление следующего тарифа',callback_data:'u:futurecancel'}])
+    }
+  }
   else if (action === 'link') {
     if (hasAccess(join) && !join.lifetime) await unbanForReturn(join)
     screen = linkScreen(join, communityInviteUrl())
@@ -4205,6 +4242,12 @@ async function handleTelegramUpdate(update) {
   }
 
   const payload = text.slice('/start'.length).trim()
+  const selectedTariff=payload.match(/^change_(1m|3m|6m)$/)?.[1]
+  if(selectedTariff){
+    const user=touchBotUser(message.from)
+    if(!user.consentAt){updateBotUser(chatId,{pendingTariffChoice:selectedTariff});await sendFlowStep(chatId,getBotUser(chatId));return}
+    const screen=await tariffChangeScreen(chatId,user,selectedTariff);await sendTelegramMessage(chatId,screen.text,screen.keyboard);return
+  }
   const ticketToken = payload.match(/^ticket_([a-f0-9]{24})$/i)?.[1]
   if (ticketToken) {
     if (message.chat?.type !== 'private' || String(message.from?.id) !== String(chatId)) return
@@ -4258,7 +4301,9 @@ async function handleTelegramUpdate(update) {
     return
   }
 
-  if (join.paid || (join.ambassadorInvite?.version===1 && join.ownerAccess?.active && hasAccess(join))) {
+  if(join.paid&&join.tariffChange?.startsAt>Date.now()) {
+    await sendTelegramMessage(chatId,`Следующий период оплачен ✅\nТариф: ${TARIFFS[join.tariffId]?.period || 'новый тариф'}.\nНачало: ${preciseMoscowTime(join.tariffChange.startsAt)}.\nДо этого момента сохраняется текущий оплаченный период.`,[[{text:'Личный кабинет',callback_data:'r:menu'}]])
+  } else if (join.paid || (join.ambassadorInvite?.version===1 && join.ownerAccess?.active && hasAccess(join))) {
     await sendInviteLink(chatId, getJoin(token))
   } else {
     await sendTelegramMessage(chatId, 'Ждём подтверждения оплаты от банка — обычно это занимает меньше минуты. Как только оплата пройдёт, здесь появится ссылка на вступление.')
@@ -4507,6 +4552,22 @@ ensureTodo('Личный кабинет покупателя материало�
 console.log(`[prodamus] платёжные страницы — ${payformSummary()}`)
 console.log(`[mail] почта для писем клиентам: ${mailConfigured() ? 'настроена' : 'не настроена (SMTP_HOST/SMTP_USER/SMTP_PASS в server/.env)'}`)
 
+const tariffChangesStore=createJsonStore('tariff-change-requests.json')
+const prepareTariffChange=createTariffChange({load:()=>tariffChangesStore.load(),save:v=>tariffChangesStore.save(v),list:listJoins,create:createPendingJoin,patch:patchJoin,tariffs:TARIFFS,
+  stop:join=>cancelSubscription(join,'Смена тарифа по запросу участника',{source:'tariff_change'}),
+  checkout:({tariff,token,id,user,startsAt,expiresAt})=>createPaymentLink({tariffId:tariff,checkoutToken:token,tgUserId:id,name:[user.firstName,user.lastName].filter(Boolean).join(' '),telegram:user.username?'@'+user.username:'',phone:user.phone,email:user.email,startsAt,expiresAt,urlSuccess:`${SITE_URL}/community/success?token=${token}`})
+})
+function tariffChoicesScreen() { return {text:'Выбери новый срок подписки. Новый период начнётся после текущего оплаченного периода, оплата производится при выборе. Перед оплатой покажем условия перехода.',keyboard:[...Object.entries(TARIFFS).map(([id,t])=>[{text:`${t.period} · ${t.price} ₽`,callback_data:`u:change:${id}`}]),[{text:'Главное меню',callback_data:'u:menu'}]]} }
+async function tariffChangeScreen(chatId,user,tariff,confirmed=false) {
+  if(!Object.hasOwn(TARIFFS,tariff))return tariffChoicesScreen()
+  try{
+    const startsAt=tariffChangeStart(listJoins(),chatId),plan=TARIFFS[tariff]
+    if(!confirmed)return {text:`${plan.period} — ${plan.price} ₽ за весь период.\nОплата сейчас. Начало нового периода: ${startsAt?preciseMoscowTime(startsAt):'после подтверждения оплаты'}.\n\nПеред созданием ссылки отключим прежнее автопродление. Если ты не завершишь оплату, прежнее автопродление останется отключённым. Оплаченный доступ сохранится. Новая подписка продлевается автоматически с выбранной периодичностью.`,keyboard:[[{text:'Подтвердить и перейти к оплате',callback_data:`u:changeok:${tariff}`}],[{text:'Назад',callback_data:'u:plans'}]]}
+    const result=await prepareTariffChange(chatId,tariff,user)
+    return {text:`Ссылка готова: ${plan.period}, ${plan.price} ₽. Оплата сейчас. Новый срок начнётся ${result.startsAt?preciseMoscowTime(result.startsAt):'после подтверждения оплаты'}. Ссылка действует 15 минут.`,keyboard:[[{text:'Оплатить выбранный тариф',url:result.url}],[{text:'Поддержка',callback_data:'u:support'}]]}
+  }catch(error){const messages={billing_period_changed:'Срок текущей подписки изменился. Дождись окончания срока прежней платёжной ссылки и открой выбор тарифа заново.',future_tariff_already_paid:'Следующий период уже оплачен. Повторная покупка не нужна.',subscription_period_unknown:'Сначала нужно уточнить срок текущей подписки в поддержке.',checkout_already_prepared:'Уже подготовлена ссылка на другой тариф. Заверши оплату по ней или дождись окончания её 15-минутного срока.',tariff_already_active:'Этот тариф уже действует. Выбери другой срок.',paid_period_ending_retry:'Текущий период заканчивается в ближайшую минуту. Открой выбор тарифов после его окончания.',provider_cancellation_unconfirmed:'Не удалось подтвердить отключение прежнего автосписания. Новая платёжная ссылка не создана. Обратись в поддержку.'};return {text:messages[error.message]||'Не удалось подготовить переход. Обратись в поддержку для проверки подписки.',keyboard:[[{text:'Поддержка',callback_data:'u:support'}],[{text:'Тарифы',callback_data:'u:plans'}]]}}
+}
+
 const ownerPaymentOptionsStore = createJsonStore('owner-payment-options.json')
 const ownerPaymentOptions = createPaymentOptionsOutreach({
   load:()=>ownerPaymentOptionsStore.load(),save:data=>ownerPaymentOptionsStore.save(data),users:listBotUsers,cards:listJoins,adminId:ADMIN_CHAT_ID,
@@ -4527,7 +4588,7 @@ const ownerPaymentOptions = createPaymentOptionsOutreach({
 })
 if(BOT_TOKEN && process.env.TEST_HOOKS!=='1')setInterval(()=>afterResponse('owner-payment-options',()=>ownerPaymentOptions.process()),30000).unref()
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:fs.existsSync(newcomerQuestPath), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
+app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:fs.existsSync(newcomerQuestPath), subscriptionRecovery: 1, subscriptionOffboarding: 1, subscriptionExpiry: 3, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
 
 const subscriptionOperations = {
   telegram: async (method, body) => {

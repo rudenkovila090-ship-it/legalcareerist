@@ -24,7 +24,7 @@ export function removalProblem(join,joins,records,now=Date.now()){
  if(hasAccess(join,now)||protectedByOtherCard(join,joins,now))return'active_access'
  const due=paidUntil(join)
  if(!due)return'paid_date_unknown'
- const voluntary=join.status==='cancelled'&&join.cancellation?.confirmed&&['bot','website','prodamus'].includes(join.cancellation.source)
+ const voluntary=join.status==='cancelled'&&join.cancellation?.confirmed&&['bot','website','prodamus','tariff_change','tariff_schedule_review'].includes(join.cancellation.source)
  if(now<Math.max(accessUntil(join)||0,due+(voluntary?0:3*86400000)))return'grace_not_finished'
  const related=records.filter(r=>belongs(r.body,join))
  for(const r of related){

@@ -12,7 +12,7 @@ export function createPaymentOptionsOutreach({ load, save, users, cards, chat, p
     busy = true
     try {
       let row = state()
-      if (['sent', 'uncertain', 'already_paid'].includes(row.state) || row.retryAt > now()) return
+      if (['sent', 'uncertain', 'already_paid', 'erased'].includes(row.state) || row.retryAt > now()) return
       if (row.state === 'sending') { patch({ state:'uncertain', checkedAt:now() }); return }
       const all = cards(), people = users()
       const ids = new Set([...people.filter(u=>nick(u.username)==='vmashik').map(u=>String(u.id)), ...all.filter(j=>nick(j.telegram)==='vmashik').map(j=>String(j.tgUserId || ''))].filter(numeric))

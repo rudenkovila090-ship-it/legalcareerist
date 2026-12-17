@@ -15,6 +15,7 @@ export function paidUntil(join) {
 
 export function hasAccess(join, now = Date.now()) {
   if (!join) return false
+  if(join.tariffChange?.startsAt>now)return false
   if (join.lifetime || ownerAccessAllowed(join, now)) return true
   return Boolean(join.paid && ['active', 'cancelled'].includes(join.status) && accessUntil(join) > now)
 }

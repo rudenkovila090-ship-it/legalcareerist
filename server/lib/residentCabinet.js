@@ -79,6 +79,7 @@ export function subscriptionScreen(join, tariffs, now = Date.now(), payUrl = '')
     lines.splice(at >= 0 ? at + 1 : lines.length, 0, `Осталось: ${left} ${plural(left, ['день', 'дня', 'дней'])}`)
   }
   const keyboard = [[{ text: '📜 История оплат', callback_data: 'r:hist' }]]
+  if(!join.lifetime&&!join.eventGift&&!join.complimentary)keyboard.push([{text:'Выбрать другой тариф',callback_data:'r:plans'}])
   if (priceEntitlement(join)?.subscriptionId && (inGrace(join, now) || !hasAccess(join, now) || join.status === 'cancelled' || join.oneTime)) keyboard.push([{ text: 'Продлить по закреплённой цене', callback_data: 'r:renew' }])
   else if ((!hasAccess(join, now) || join.status === 'cancelled') && payUrl) keyboard.push([{ text: 'Проверить прежнюю цену — поддержка', callback_data: 'u:support' }])
   keyboard.push([{ text: 'Смена карты через поддержку', callback_data: 'r:card' }])

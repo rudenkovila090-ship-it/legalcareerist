@@ -100,11 +100,22 @@ function twoStage(rec, now, { contactsFrom, contactsAfter, moneyFrom, money, lab
 }
 
 const baseKeys = (r) => personKeys({ phone: r.phone, email: r.email, telegram: r.telegram, tgId: r.tgUserId })
+const ownerOptionsStore=createJsonStore('owner-payment-options.json')
+const tariffRequestsStore=createJsonStore('tariff-change-requests.json')
 
 export const SOURCES = [
   {
+    id:'tariffChanges',title:'Выбор следующего тарифа',store:{...tariffRequestsStore,all:()=>Object.entries(tariffRequestsStore.load()).map(([key,row])=>({...row,checkoutToken:row.token,token:key}))},keysOf:baseKeys,personal:['tgUserId','url','checkoutToken','sourceTokens'],hasMoney:()=>false,
+    due:(rec,ctx)=>ctx.now>(rec.expiresAt || rec.createdAt || ctx.now)+TERMS.abandonedPayment?{action:'delete',reason:'платёжная ссылка истекла более 30 дней назад'}:null,
+  },
+  {
+    id:'ownerPaymentOptions',title:'Персональные варианты оплаты',store:{...ownerOptionsStore,remove:token=>ownerOptionsStore.update(token,()=>({state:'erased',erasedAt:Date.now()}))},
+    keysOf:r=>personKeys({tgId:r.telegramId}),personal:['telegramId','links','messageId'],hasMoney:()=>false,
+    due:(rec,ctx)=>rec.telegramId&&ctx.now>Math.max(rec.sentAt || 0,rec.checkedAt || 0,rec.attemptedAt || 0)+TERMS.support?{action:'delete',reason:'обращению более года'}:null,
+  },
+  {
     id: 'leadInbox', title: 'Входящие заявки сайта', store: leadInboxStore,
-    keysOf: baseKeys, personal: ['name', 'phone', 'email', 'telegram', 'body', 'notification'],
+    keysOf: r=>personKeys({phone:r.phone,email:r.email,telegram:r.telegram,tgId:r.body?.telegramId || r.tgUserId}), personal: ['name', 'phone', 'email', 'telegram', 'body', 'notification'],
     hasMoney: () => false,
     due: (rec, ctx) => ctx.now > rec.createdAt + TERMS.support ? { action: 'delete', reason: 'обращению более 1 года' } : null,
   },

@@ -75,7 +75,7 @@ const TARIFFS = {
  * можно опознать плательщика, даже если на странице оплаты он изменил
  * телефон или почту.
  */
-export function buildSubscriptionLink({ tariffId, tgUserId, phone, email, urlSuccess, name, telegram, lockedPlan, recoveryToken, promoCode, eventGiftToken, checkoutToken }) {
+export function buildSubscriptionLink({ tariffId, tgUserId, phone, email, urlSuccess, name, telegram, lockedPlan, recoveryToken, promoCode, eventGiftToken, checkoutToken, startsAt, expiresAt }) {
   // lockedPlan is selected from an authenticated resident's history, never from request prices.
   const basePlan = lockedPlan ? { ...TARIFFS[tariffId], subscription: lockedPlan.subscriptionId, label: 'Продление по закреплённой цене', price: lockedPlan.amount } : TARIFFS[tariffId]
   if (!basePlan) throw new Error(`unknown tariff: ${tariffId}`)
@@ -91,6 +91,13 @@ export function buildSubscriptionLink({ tariffId, tgUserId, phone, email, urlSuc
     customer_extra: [tariff.label, name, telegram].filter(Boolean).join(' | '),
     urlNotification: `${SITE_URL}/api/prodamus/webhook`,
   }
+  const providerDate=value=>{
+    if(!Number.isFinite(value)||value<=Date.now())throw Error('invalid_payment_date')
+    const p=Object.fromEntries(new Intl.DateTimeFormat('en-GB',{timeZone:'Europe/Moscow',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(value)).map(p=>[p.type,p.value]))
+    return `${p.year}-${p.month}-${p.day} ${p.hour}:${p.minute}`
+  }
+  if(startsAt)data.subscription_date_start=providerDate(startsAt)
+  if(expiresAt)data.link_expired=providerDate(expiresAt)
   if (checkoutToken) {
     if (!/^[a-f0-9]{24}$/.test(checkoutToken)) throw Error('invalid_checkout_token')
     data.customer_extra += ` | KY_JOIN:${checkoutToken}`

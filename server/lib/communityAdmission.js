@@ -34,13 +34,15 @@ export function createCommunityAdmission({ requests, saveRequest, deleteRequest,
       }
       for (const join of list()) {
         const notice = join.inviteDelivery
-        if ((!notice?.pending && !notice?.mailPending) || notice.retryAt > now() || (!join.paid && !join.ownerAccess?.active) || !hasAccess(join, now())) continue
+        const futurePaid=join.paid&&join.tariffChange?.startsAt>now()
+        if ((!notice?.pending && !notice?.mailPending) || notice.retryAt > now() || (!join.paid && !join.ownerAccess?.active) || (!hasAccess(join, now())&&!futurePaid)) continue
         if (notice.mailPending && sendMail) {
           let delivered = !join.email
           try { if (join.email) delivered = (await sendMail(join, notice))?.ok === true } catch { /* retry later */ }
           const saved = list().find(j => j.token === join.token)
           if (saved?.inviteDelivery?.key === notice.key) patch(join.token, { inviteDelivery: { ...saved.inviteDelivery, mailPending: !delivered } })
         }
+        if(futurePaid)continue
         if (!notice.pending || !join.tgUserId) {
           const saved = list().find(j => j.token === join.token)
           if (saved?.inviteDelivery?.key === notice.key) patch(join.token, { inviteDelivery: { ...saved.inviteDelivery, retryAt: now() + 60000 } })

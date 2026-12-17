@@ -12,6 +12,7 @@ export function prepareRetentionOffer(join, now = Date.now()) {
 }
 
 export function retentionOfferView(join, now = Date.now()) {
+  if(['tariff_change','tariff_schedule_review'].includes(join?.cancellation?.source))return null
   const offer = join?.retentionOffer, end = accessUntil(join)
   if (!offer || join.status !== 'cancelled' || !join.cancellation?.confirmed || !end || (now < end - DAY && !offer.claimedAt && !offer.redeemedAt)) return null
   const plan = retentionPlans()[offer.baseSubscriptionId]
@@ -37,6 +38,7 @@ export function createAccessEndingReminders({ list, patch, send, now = Date.now 
       for (const join of list()) {
         const end = accessUntil(join), at = now()
         if (!join.paid || join.lifetime || join.status !== 'cancelled' || !join.cancellation?.confirmed || !end || at < end - DAY || at >= end) continue
+        if(list().some(other=>other.token!==join.token&&other.paid&&String(other.tgUserId || '')===String(join.tgUserId || '')&&join.tgUserId&&other.tariffChange?.startsAt<=end&&other.nextPaymentAt>end))continue
         const notice = join.accessEndingNotice?.end === end ? join.accessEndingNotice : { end }
         const channels = { bot: Boolean(join.tgUserId) && !notice.botDone, mail: Boolean(join.email) && !notice.mailDone }
         if (!channels.bot && !channels.mail) continue

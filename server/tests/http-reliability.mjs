@@ -8,6 +8,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url'
 
 const source = fileURLToPath(new URL('..', import.meta.url))
 const noPaymentKeys = process.argv.includes('--no-payment-keys')
+const tariffChangeMode = process.argv.includes('--tariff-change')
 const mariaOptionsMode = process.argv.includes('--maria-options')
 const supportMode = process.argv.includes('--support-flow')
 const admissionFlowMode = process.argv.includes('--admission-flow')
@@ -118,7 +119,11 @@ try {
     await wait(50)
   }
   if (!ready) throw Error('isolated server did not start: ' + output)
-  if (mariaOptionsMode) {
+  if (tariffChangeMode) {
+    const { runTariffChange } = await import('./tariff-change-http.mjs')
+    await runTariffChange({root,request,hook,read,check,wait,pathToFileURL})
+    console.log(`${count} tariff change checks passed; all payments and messages synthetic`)
+  } else if (mariaOptionsMode) {
     const { runMariaOptions } = await import('./maria-options-http.mjs')
     await runMariaOptions({root,request,hook,read,check,wait,pathToFileURL})
     console.log(`${count} targeted payment option checks passed; all recipients and services synthetic`)
