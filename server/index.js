@@ -1540,6 +1540,7 @@ app.post('/api/account/subscription/renew', async (req, res) => {
   if (hitLimit(subscriptionAttempts, `renew:${cfg.login}`, 3, HOUR_MS)) return res.status(429).json({ ok: false, error: 'too_many_attempts' })
   const join = residentJoin(cfg.tgId, cfg.email)
   if (!join || join.lifetime) return res.status(404).json({ ok: false, error: 'no_subscription' })
+  if(join.tgUserId&&listJoins().some(j=>String(j.tgUserId)===String(join.tgUserId)&&j.paid&&j.tariffChange?.startsAt>Date.now()))return res.status(409).json({ok:false,error:'future_tariff_already_paid'})
   if (!paidUntil(join)) return res.status(503).json({ ok: false, error: 'subscription_period_unknown' })
   if (paidUntil(join) > Date.now()) return res.status(409).json({ ok: false, error: 'paid_access_remaining' })
   try { res.json({ ok: true, url: await lockedRenewal(join) }) }
@@ -3940,6 +3941,7 @@ async function handleResidentCallback(query) {
   }
   const [, action] = String(query.data).split(':')
   if(action==='plans')return editOrSend(query,tariffChoicesScreen())
+  if(action==='renew'&&listJoins().some(j=>String(j.tgUserId)===String(chatId)&&j.paid&&j.tariffChange?.startsAt>Date.now()))return editOrSend(query,{text:'Следующий период уже оплачен. Повторно оплачивать не нужно.',keyboard:[[{text:'Моя подписка',callback_data:'r:sub'}]]})
   if (action !== 'cancelyes') userFlows.delete(String(chatId))
   if (join.eventGift && ['sub','set','renew','cancel','cancelyes','card'].includes(action)) return editOrSend(query,eventCommunityGifts.screen(chatId))
   if (action === 'site') {

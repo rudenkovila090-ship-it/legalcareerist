@@ -25,6 +25,8 @@ export async function runTariffChange({root,request,hook,read,check,wait,pathToF
  check('prepayment is recorded without starting the new term early',()=>{const j=joins.getJoin(prepared.token);assert.equal(j.paid,true);assert.equal(j.nextPaymentAt,next);assert.equal(j.payments.length,1);assert.equal(hasAccess(j,start-1),false);assert.equal(hasAccess(j,start),true);assert.equal(j.priceLock.amount,1770)})
   const result=await request(`/api/community/access?token=${prepared.token}`)
   check('prepayment return page still offers a personal bot link',()=>assert.equal(result.body.invite.url,`https://t.me/legalcareerist_bot?start=access_${prepared.token}`))
+  await tap('r:renew')
+  check('the old renewal button cannot create an overlapping checkout after prepayment',()=>assert.equal(fs.readFileSync(path.join(root,'checkout-requests.jsonl'),'utf8').trim().split('\n').length,1))
  await tap('u:changeok:6m')
  check('a second purchase cannot be prepared once the upcoming period is paid',()=>assert.equal(fs.readFileSync(path.join(root,'checkout-requests.jsonl'),'utf8').trim().split('\n').length,1))
   await tap('u:futurecancel')
