@@ -682,7 +682,7 @@ export default function KadryHome() {
                         isSelected ? 'bg-white/10 text-white' : 'bg-gold-light text-ink hover:opacity-90'
                       }`}
                     >
-                      {isSelected ? 'В заявке ✓' : `Купить за ${candidateContactPrice(c).toLocaleString('ru-RU')} ₽`}
+                      {isSelected ? 'В заявке ✓' : `Добавить в заявку · ${candidateContactPrice(c).toLocaleString('ru-RU')} ₽`}
                     </button>
                   </div>
                 </div>

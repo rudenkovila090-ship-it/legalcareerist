@@ -533,7 +533,7 @@ export default function CareerConsultation({ embedded = false }: { embedded?: bo
                 onClick={() => setModalOpen(true)}
                 className="mt-5 w-full rounded-full bg-ink py-3 text-sm font-semibold text-white transition-colors hover:bg-ink/90"
               >
-                Заказать
+                Оставить заявку
               </button>
             </div>
           </div>
@@ -668,7 +668,7 @@ export default function CareerConsultation({ embedded = false }: { embedded?: bo
                 }}
                 className="mt-4 w-full rounded-full bg-ink py-2.5 text-sm font-semibold text-white hover:bg-ink/90"
               >
-                Заказать
+                Оставить заявку
               </button>
             </div>
           )}
