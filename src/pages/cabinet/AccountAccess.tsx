@@ -1,15 +1,13 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import ConsentCheck from '../../components/ConsentCheck'
 import PageHero from '../../components/PageHero'
-import { consentOf, type ConsentChoice } from '../../lib/consent'
 import {
   activateAccount,
   changePassword,
+  changeUsername,
   fetchActivation,
   fetchMe,
   isResidentAccount,
-  registerAccount,
   requestPasswordReset,
   signIn,
   type AccountError,
@@ -20,15 +18,14 @@ import { sections } from './sections'
 import { Card } from './ui'
 import { inputClass, labelClass } from './shared'
 
-// Вход в кабинет — по логину и паролю. Новые резиденты получают сгенерированный логин
-// через бота, старые аккаунты могут продолжать входить по почте.
+// Вход в кабинет — по сгенерированному логину и паролю из Telegram-бота.
 
 const SUPPORT_EMAIL = 'info@legalcareerist.ru'
 
 const accountError = (code: AccountError): string =>
   ({
     bad_email: 'Проверьте адрес почты: он указан не полностью.',
-    bad_login: 'Укажите логин или почту.',
+    bad_login: 'Укажите логин.',
     consent_required: 'Отметьте две обязательные галочки внизу формы.',
     too_many_attempts: 'Слишком много попыток. Попробуйте через час.',
     mail_failed: 'Не получилось отправить письмо. Попробуйте еще раз через минуту.',
@@ -94,13 +91,13 @@ const PASSWORD_HINT = 'Не короче 10 символов. Лучше фра�
 
 const submitClass = 'rounded-full bg-ink px-6 py-2.5 text-sm font-semibold text-white hover:bg-ink/90 disabled:opacity-60'
 
-type Mode = 'login' | 'register' | 'forgot'
+type Mode = 'login' | 'forgot'
 
 // ---- Страница входа ----
 export function Landing({ notice, onSignedIn }: { notice?: string; onSignedIn: (user: CabinetUser) => void }) {
   const [params] = useSearchParams()
   const asked = params.get('mode')
-  const [mode, setMode] = useState<Mode>(asked === 'register' || asked === 'forgot' ? asked : 'login')
+  const [mode, setMode] = useState<Mode>(asked === 'forgot' ? asked : 'login')
 
   const ready = sections.filter((s) => s.ready)
 
@@ -132,8 +129,8 @@ export function Landing({ notice, onSignedIn }: { notice?: string; onSignedIn: (
         {/* на телефоне форма выше списка: человек пришёл войти */}
         <div data-frame className="glass order-first h-fit rounded-frame p-6 lg:order-none">
           {mode !== 'forgot' && (
-            <div className="mb-5 grid grid-cols-2 gap-1 rounded-full bg-ink/[0.06] p-1" role="tablist" aria-label="Вход или регистрация">
-              {(['login', 'register'] as const).map((m) => (
+            <div className="mb-5 rounded-full bg-ink/[0.06] p-1" role="tablist" aria-label="Вход">
+              {(['login'] as const).map((m) => (
                 <button
                   key={m}
                   type="button"
@@ -142,13 +139,12 @@ export function Landing({ notice, onSignedIn }: { notice?: string; onSignedIn: (
                   onClick={() => setMode(m)}
                   className={`rounded-full py-2 text-sm font-semibold transition-colors ${mode === m ? 'bg-white text-ink shadow-sm' : 'text-ink/50 hover:text-ink'}`}
                 >
-                  {m === 'login' ? 'Вход' : 'Регистрация'}
+                  Вход
                 </button>
               ))}
             </div>
           )}
-          {mode === 'login' && <LoginForm notice={notice} onSignedIn={onSignedIn} onForgot={() => setMode('forgot')} onRegister={() => setMode('register')} />}
-          {mode === 'register' && <RegisterForm onLogin={() => setMode('login')} />}
+          {mode === 'login' && <LoginForm notice={notice} onSignedIn={onSignedIn} onForgot={() => setMode('forgot')} />}
           {mode === 'forgot' && <ForgotForm onBack={() => setMode('login')} />}
         </div>
       </div>
@@ -156,7 +152,7 @@ export function Landing({ notice, onSignedIn }: { notice?: string; onSignedIn: (
   )
 }
 
-function LoginForm({ notice, onSignedIn, onForgot, onRegister }: { notice?: string; onSignedIn: (user: CabinetUser) => void; onForgot: () => void; onRegister: () => void }) {
+function LoginForm({ notice, onSignedIn, onForgot }: { notice?: string; onSignedIn: (user: CabinetUser) => void; onForgot: () => void }) {
   const [login, setLogin] = useState('')
   const [password, setPassword] = useState('')
   const [busy, setBusy] = useState(false)
@@ -189,7 +185,7 @@ function LoginForm({ notice, onSignedIn, onForgot, onRegister }: { notice?: stri
   return (
     <form onSubmit={handleSubmit} className="grid gap-4">
       <div>
-        <label className={labelClass} htmlFor="cabinet-login">Логин или почта</label>
+        <label className={labelClass} htmlFor="cabinet-login">Логин</label>
         <input id="cabinet-login" value={login} onChange={(e) => setLogin(e.target.value)} type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Ваш логин" autoComplete="username" required className={inputClass} />
       </div>
       <div>
@@ -201,87 +197,13 @@ function LoginForm({ notice, onSignedIn, onForgot, onRegister }: { notice?: stri
           <p>{error}</p>
           {failed && (
             <p className="mt-1 text-ink/60">
-              Еще не регистрировались или не успели задать пароль по ссылке из письма?{' '}
-              <button type="button" onClick={onRegister} className="font-semibold underline hover:text-ink">Зарегистрируйтесь</button>: мы вышлем новое письмо.
+              Доступ выдаётся через Telegram-бота. Если реквизиты не пришли, обратитесь в поддержку.
             </p>
           )}
         </div>
       )}
       <button type="submit" disabled={busy} className={submitClass}>{busy ? 'Входим…' : 'Войти'}</button>
       <button type="button" onClick={onForgot} className="justify-self-start text-sm font-medium text-ink/60 underline hover:text-ink">Забыли пароль?</button>
-    </form>
-  )
-}
-
-interface Submitted {
-  email: string
-  name: string
-  consent: ConsentChoice
-}
-
-function RegisterForm({ onLogin }: { onLogin: () => void }) {
-  const [email, setEmail] = useState('')
-  const [name, setName] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const [sent, setSent] = useState<Submitted | null>(null)
-  const cooldown = useCooldown(60)
-
-  async function send(input: Submitted) {
-    setBusy(true)
-    setError('')
-    const r = await registerAccount(input)
-    setBusy(false)
-    if (!r.ok) {
-      setError(accountError(r.error))
-      return false
-    }
-    setSent(input)
-    cooldown.start()
-    return true
-  }
-
-  function handleSubmit(e: FormEvent) {
-    e.preventDefault()
-    // галочки читаются до первого await: после него браузер уже не даёт обратиться к форме события
-    const consent = consentOf(e)
-    void send({ email: email.trim(), name: name.trim(), consent })
-  }
-
-  if (sent) {
-    return (
-      <Done title="Проверьте почту">
-        <p>Мы отправили письмо на <b className="break-words text-ink">{sent.email}</b>. В нем ссылка, по которой вы задаете пароль и сразу входите в кабинет. Она действует 24 часа.</p>
-        <p>Письма нет? Загляните в «Спам» или подождите минуту и отправьте снова. Если для этого адреса кабинет уже создан, ссылка в письме поможет войти.</p>
-        {error && <p role="alert" className="text-red-600">{error}</p>}
-        <div className="flex flex-wrap justify-center gap-3 pt-2">
-          <button type="button" disabled={busy || cooldown.left > 0} onClick={() => void send(sent)} className="rounded-full border border-ink/15 px-5 py-2 text-sm font-semibold text-ink/70 hover:text-ink disabled:opacity-50">
-            {cooldown.left > 0 ? `Отправить снова через ${cooldown.left} с` : busy ? 'Отправляем…' : 'Отправить снова'}
-          </button>
-          <button type="button" onClick={() => setSent(null)} className="rounded-full px-5 py-2 text-sm font-semibold text-ink/50 hover:text-ink">Другой адрес</button>
-        </div>
-      </Done>
-    )
-  }
-
-  return (
-    <form onSubmit={handleSubmit} className="grid gap-4">
-      <div>
-        <label className={labelClass} htmlFor="reg-name">Как к вам обращаться</label>
-        <input id="reg-name" value={name} onChange={(e) => setName(e.target.value)} type="text" autoComplete="name" maxLength={80} placeholder="Имя, по желанию" className={inputClass} />
-      </div>
-      <div>
-        <label className={labelClass} htmlFor="reg-email">Почта</label>
-        <input id="reg-email" value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="email" required placeholder="name@example.ru" className={inputClass} />
-        <p className="mt-1.5 text-xs text-ink/50">Укажите ту же почту, что при покупке: по ней мы найдем билеты и подписку.</p>
-      </div>
-      <ConsentCheck />
-      {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
-      <button type="submit" disabled={busy} className={submitClass}>{busy ? 'Отправляем…' : 'Получить ссылку для входа'}</button>
-      <p className="text-xs text-ink/50">
-        Пароль придумаете на следующем шаге. Уже есть кабинет?{' '}
-        <button type="button" onClick={onLogin} className="font-semibold underline hover:text-ink">Войти</button>
-      </p>
     </form>
   )
 }
@@ -310,7 +232,7 @@ function ForgotForm({ onBack }: { onBack: () => void }) {
     return (
       <Done title="Проверьте почту">
         <p>Если для <b className="break-words text-ink">{sent}</b> есть кабинет, мы отправили ссылку для нового пароля. Она действует 2 часа.</p>
-        <p>Письма нет? Загляните в «Спам». Если вы еще не регистрировались, вернитесь ко входу и откройте вкладку «Регистрация».</p>
+        <p>Письма нет? Загляните в «Спам» или обратитесь в поддержку через Telegram-бота.</p>
         {error && <p role="alert" className="text-red-600">{error}</p>}
         <div className="flex flex-wrap justify-center gap-3 pt-2">
           <button type="button" disabled={busy || cooldown.left > 0} onClick={() => void send(sent)} className="rounded-full border border-ink/15 px-5 py-2 text-sm font-semibold text-ink/70 hover:text-ink disabled:opacity-50">
@@ -332,10 +254,10 @@ function ForgotForm({ onBack }: { onBack: () => void }) {
     >
       <div>
         <h2 className="text-lg font-semibold">Восстановление пароля</h2>
-        <p className="mt-1 text-sm text-ink/60">Укажите логин или почту. Если к аккаунту привязана почта, мы отправим ссылку для нового пароля.</p>
+        <p className="mt-1 text-sm text-ink/60">Укажите логин. Если к аккаунту привязана почта, мы отправим ссылку для нового пароля.</p>
       </div>
       <div>
-        <label className={labelClass} htmlFor="forgot-email">Логин или почта</label>
+        <label className={labelClass} htmlFor="forgot-email">Логин</label>
         <input id="forgot-email" value={email} onChange={(e) => setEmail(e.target.value)} type="text" autoComplete="username" required placeholder="Ваш логин" className={inputClass} />
       </div>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
@@ -402,8 +324,7 @@ export function ActivatePage({ onSignedIn }: { onSignedIn: (user: CabinetUser) =
               <h2 className="text-lg font-semibold text-ink">Ссылка не действует</h2>
               <p>Ее уже использовали или срок вышел: ссылка для первого пароля живет 24 часа, для восстановления — 2 часа.</p>
               <p>
-                Если вы еще не задавали пароль, <Link to="/cabinet?mode=register" replace className="font-semibold underline hover:text-ink">зарегистрируйтесь заново</Link>: мы вышлем новое письмо.
-                Если пароль забыт, <Link to="/cabinet?mode=forgot" replace className="font-semibold underline hover:text-ink">восстановите его</Link>.
+                Если пароль забыт, <Link to="/cabinet?mode=forgot" replace className="font-semibold underline hover:text-ink">восстановите его</Link> или обратитесь в поддержку через бота.
               </p>
             </div>
           )}
@@ -431,9 +352,14 @@ export function ActivatePage({ onSignedIn }: { onSignedIn: (user: CabinetUser) =
 export function PasswordSection({ user }: { user: CabinetUser }) {
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
+  const [usernameCurrent, setUsernameCurrent] = useState('')
+  const [newUsername, setNewUsername] = useState('')
   const [busy, setBusy] = useState(false)
+  const [usernameBusy, setUsernameBusy] = useState(false)
   const [error, setError] = useState('')
+  const [usernameError, setUsernameError] = useState('')
   const [saved, setSaved] = useState(false)
+  const [usernameSaved, setUsernameSaved] = useState(false)
 
   if (!isResidentAccount(user)) {
     return (
@@ -460,6 +386,22 @@ export function PasswordSection({ user }: { user: CabinetUser }) {
     setSaved(true)
   }
 
+  async function handleUsernameSubmit(e: FormEvent) {
+    e.preventDefault()
+    setUsernameBusy(true)
+    setUsernameError('')
+    setUsernameSaved(false)
+    const r = await changeUsername(usernameCurrent, newUsername.trim())
+    setUsernameBusy(false)
+    if (!r.ok) {
+      setUsernameError(r.error === 'bad_credentials' ? 'Текущий пароль указан неверно.' : r.error === 'username_taken' ? 'Такой логин уже занят. Выберите другой.' : r.error === 'bad_username' ? 'Логин: от 4 до 64 латинских букв, цифр, точек, дефисов или подчёркиваний.' : 'Не получилось изменить логин. Попробуйте еще раз.')
+      return
+    }
+    setUsernameCurrent('')
+    setNewUsername('')
+    setUsernameSaved(true)
+  }
+
   return (
     <div className="space-y-6">
       <Card>
@@ -484,6 +426,21 @@ export function PasswordSection({ user }: { user: CabinetUser }) {
           {saved && <span role="status" className="text-sm font-medium text-emerald-700">Пароль изменен. На других устройствах вход закрыт.</span>}
         </div>
         <p className="text-xs text-ink/50">Не помните текущий пароль? Напишите в поддержку через Telegram-бота, если у аккаунта нет подтверждённой почты.</p>
+      </form>
+
+      <form data-frame onSubmit={handleUsernameSubmit} className="glass space-y-4 rounded-frame p-6">
+        <h2 className="text-lg font-semibold">Сменить логин</h2>
+        <p className="text-sm text-ink/60">Старый логин сразу перестанет работать. Используйте латинские буквы, цифры, точку, дефис или подчёркивание.</p>
+        <div>
+          <label className={labelClass} htmlFor="new-cabinet-username">Новый логин</label>
+          <input id="new-cabinet-username" value={newUsername} onChange={(e) => setNewUsername(e.target.value)} type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="username" minLength={4} maxLength={64} required className={inputClass} />
+        </div>
+        <PasswordField value={usernameCurrent} onChange={setUsernameCurrent} label="Текущий пароль" autoComplete="current-password" />
+        {usernameError && <p role="alert" className="text-sm text-red-600">{usernameError}</p>}
+        <div className="flex flex-wrap items-center gap-4">
+          <button type="submit" disabled={usernameBusy} className={submitClass}>{usernameBusy ? 'Сохраняем…' : 'Сменить логин'}</button>
+          {usernameSaved && <span role="status" className="text-sm font-medium text-emerald-700">Логин изменен. Войдите заново с новым логином.</span>}
+        </div>
       </form>
     </div>
   )

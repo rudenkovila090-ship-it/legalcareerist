@@ -1,5 +1,5 @@
-// Аккаунты резидентов в личном кабинете на сайте: вход по сгенерированному логину
-// (для старых аккаунтов также по почте) и паролю. Записи — data/accounts.json (id → запись).
+// Аккаунты резидентов в личном кабинете на сайте: вход только по сгенерированному
+// логину и паролю. Записи — data/accounts.json (id → запись).
 // Пароль человек задаёт сам по ссылке из письма либо получает как одноразовый
 // доступ от администратора через защищённый канал.
 // Ссылка одноразовая, живёт 24 часа (подтверждение почты) или 2 часа (восстановление); на сервере только её sha256.
@@ -17,6 +17,7 @@ export const RESET_TTL_MS = 2 * 3600 * 1000
 const MAIL_GAP_MS = 60 * 1000 // письмо для одного адреса не чаще раза в минуту
 const FAIL_LIMIT = 8 // неудачных входов подряд на один логин
 const FAIL_WINDOW_MS = 15 * 60 * 1000
+const TEMP_PASSWORD_GAP_MS = 60 * 1000
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
 export const normEmail = (v) => String(v ?? '').trim().toLowerCase()
@@ -65,10 +66,10 @@ export const findByUsername = (username) => {
 export const findByLogin = (login) => {
   const raw = String(login ?? '').trim()
   if (!raw) return null
-  return findByUsername(raw) ?? findByEmail(raw)
+  return findByUsername(raw)
 }
-/** Подтверждённый аккаунт с паролем: только он может входить. */
-export const isActive = (a) => Boolean(a?.passwordHash && a.verifiedAt && !a.deletedAt)
+/** Подтверждённый аккаунт с сгенерированным логином: старые email-only записи не активны. */
+export const isActive = (a) => Boolean(a?.username && validUsername(a.username) && a?.passwordHash && a.verifiedAt && !a.deletedAt)
 
 function newId(data) {
   for (;;) {
@@ -152,7 +153,7 @@ export function consumeToken(rawToken, password, now = Date.now()) {
   return { account }
 }
 
-/** Вход по сгенерированному логину или (для старых аккаунтов) по почте. */
+/** Вход только по сгенерированному логину. Старые email-only записи не используются. */
 export function verifyLogin(login, password, now = Date.now()) {
   const data = load()
   const raw = String(login ?? '').trim()
@@ -188,6 +189,45 @@ export function changePassword(id, current, next, now = Date.now()) {
   data[id] = account
   save(data)
   return { ok: true }
+}
+
+/** Меняет пользовательский логин после проверки текущего пароля. */
+export function changeUsername(id, current, next, now = Date.now()) {
+  const data = load()
+  const account = data[id]
+  const u = normUsername(next)
+  if (!isActive(account) || !verifyPassword(String(current ?? ''), account.passwordHash)) return { error: 'bad_credentials' }
+  if (!validUsername(u)) return { error: 'bad_username' }
+  const taken = Object.values(data).some((a) => a.id !== id && normUsername(a.username) === u)
+  if (taken) return { error: 'username_taken' }
+  account.username = u
+  data[id] = account
+  save(data)
+  return { account }
+}
+
+/**
+ * Выдаёт новый временный пароль по подтверждённому Telegram-запросу.
+ * Исходный пароль восстановить нельзя: в ответе возвращается только новый
+ * пароль, а на диске остаётся его scrypt-хэш.
+ */
+export function issueTemporaryPassword(id, now = Date.now()) {
+  const data = load()
+  const account = data[id]
+  if (!isActive(account)) return { error: 'not_found' }
+  if (now - (account.lastTemporaryPasswordAt ?? 0) < TEMP_PASSWORD_GAP_MS) return { error: 'too_many_attempts' }
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%_-'
+  let password = ''
+  do {
+    password = Array.from(crypto.randomBytes(20), (n) => alphabet[n % alphabet.length]).join('')
+  } while (checkNewPassword(password, account.username || account.email))
+  account.passwordHash = hashPassword(password)
+  account.passwordChangedAt = now
+  account.lastTemporaryPasswordAt = now
+  account.fails = []
+  data[id] = account
+  save(data)
+  return { password, account }
 }
 
 /**
@@ -344,7 +384,7 @@ export function deleteAccount(id) {
 export function contextOf(account) {
   return {
     login: `u:${account.id}`,
-    username: account.username || account.email || `resident_${account.id.slice(0, 8)}`,
+    username: account.username || `resident_${account.id.slice(0, 8)}`,
     tgId: account.tgUserId ?? '',
     tgLinkedAt: account.tgLinkedAt ?? null,
     name: account.name || account.username || account.email,

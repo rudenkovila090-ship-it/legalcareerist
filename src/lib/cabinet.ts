@@ -27,7 +27,7 @@ export interface ContactInfo {
 export interface CabinetUser {
   capabilities?: { manageMaterials: boolean }
   login: string
-  /** Пользовательский логин кабинета; у старых аккаунтов совпадает с email. */
+  /** Сгенерированный логин кабинета; вход по почте отключён. */
   username?: string
   name: string
   /** Имя, почта и телефон для связи (раздел «Личные данные и контакты»). */
@@ -68,7 +68,7 @@ export interface ConsentsInfo {
   marketingAt: number | null
 }
 
-/** Резидент входит по сгенерированному логину (старые аккаунты также по email); администратор — по логину из настроек сервера. */
+/** Резидент входит по сгенерированному логину; администратор — по логину из настроек сервера. */
 export const isResidentAccount = (user: CabinetUser) => user.login.startsWith('u:')
 
 export function getToken(): string {
@@ -112,7 +112,7 @@ export async function signIn(login: string, password: string): Promise<SignInRes
   }
 }
 
-// ---- Аккаунт резидента: регистрация по почте, пароль по ссылке из письма ----
+// ---- Активация и восстановление доступны только через защищённый канал бота ----
 
 export type AccountError = 'bad_email' | 'bad_login' | 'consent_required' | 'too_many_attempts' | 'mail_failed' | 'mail_unavailable' | 'network' | 'error'
 export type PasswordError = 'password_short' | 'password_long' | 'password_weak'
@@ -127,13 +127,7 @@ async function postPublic<T extends object>(path: string, body: object): Promise
   }
 }
 
-/** Регистрация: на почту уходит письмо со ссылкой, где человек задаёт пароль. Ответ не зависит от того, есть ли уже такая почта. */
-export async function registerAccount(input: { email: string; name: string; consent: ConsentChoice }): Promise<{ ok: true } | { ok: false; error: AccountError }> {
-  const r = await postPublic('/api/account/register', { ...input, consentVersion: CONSENT_VERSION, marketingVersion: MARKETING_CONSENT_VERSION })
-  return r.ok ? { ok: true } : { ok: false, error: r.error as AccountError }
-}
-
-/** «Забыли пароль»: для аккаунта с подтверждённой почтой уходит ссылка; ответ всегда одинаковый. */
+/** «Забыли пароль»: для аккаунта с логином и подтверждённой почтой уходит ссылка; ответ всегда одинаковый. */
 export async function requestPasswordReset(login: string): Promise<{ ok: true } | { ok: false; error: AccountError }> {
   const r = await postPublic('/api/account/forgot', { login })
   return r.ok ? { ok: true } : { ok: false, error: r.error as AccountError }
@@ -262,6 +256,7 @@ export const unlinkTelegram = () => api<{ ok: true }>('/api/account/telegram', {
 
 /** Смена пароля вошедшим: нужен текущий. Остальные входы с других устройств закрываются. */
 export const changePassword = (current: string, password: string) => api<{ ok: true }>('/api/account/password', { method: 'POST', body: JSON.stringify({ current, password }) })
+export const changeUsername = (current: string, username: string) => api<{ ok: true; username: string }>('/api/account/username', { method: 'POST', body: JSON.stringify({ current, username }) })
 
 /** Сохраняет файл из памяти браузера под заданным именем (ссылка должна быть в документе, и адрес живёт ещё секунду). */
 function saveBlob(blob: Blob, filename: string) {

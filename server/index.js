@@ -117,7 +117,7 @@ import { findPerson, describeFound, erasePerson, erasedText } from './lib/erasur
 import { planImport, applyImport, planSummary, doneSummary } from './lib/botHelpImport.js'
 import { accountConfig, login as accountLogin, sessionFor, logout as accountLogout, bearer, startSession, revokeFor, sameText } from './lib/accountAuth.js'
 import { registerContactEmail } from './lib/accountEmail.js'
-import { startRegistration, startReset, peekToken, consumeToken, verifyLogin, changePassword as changeAccountPassword, setMarketing as setAccountMarketing, getAccount, contextOf, validEmail, linkTelegram, unlinkTelegram, findByTelegram, updateContact, ACTIVATE_TTL_MS, RESET_TTL_MS } from './lib/accountUsers.js'
+import { startReset, peekToken, consumeToken, verifyLogin, changePassword as changeAccountPassword, changeUsername as changeAccountUsername, issueTemporaryPassword, setMarketing as setAccountMarketing, getAccount, contextOf, validUsername, linkTelegram, unlinkTelegram, findByTelegram, updateContact, ACTIVATE_TTL_MS, RESET_TTL_MS } from './lib/accountUsers.js'
 import { issueCode, consumeCode, CODE_TTL_MS } from './lib/telegramLink.js'
 import { logActivity, listActivity } from './lib/accountActivity.js'
 import { getThread, markSeen, addUserMessage, addSupportReply, linkAdminMessage, loginByAdminMessage, MAX_TEXT as SUPPORT_MAX_TEXT } from './lib/supportChat.js'
@@ -141,6 +141,7 @@ import { CAMPAIGNS, ASSETS_DIR, PREVIEW_LEAD_MS, PREVIEW_WAIT_MS, getCampaign, g
 import { chatAuditScreen, digestScreen, overdueScreen, overdueCard, endedScreen, endedPlanScreen, planAction, endedJoins, waitingJoins, overdueReason, isSnoozed, cancelledAccessOver, hasOtherActive, chargesTodayScreen, consultTasksScreen, requestTasksScreen, resumeTasksScreen, interestTasksScreen, dealTasksScreen, cancelTasksScreen, cancelReasonPicker, unsubscribeConfirm, nudgeConfirm, NEXT_DATE_PROMPT, SNOOZE_DAYS } from './lib/dayTasks.js'
 import { COMMUNITY_KEYBOARD, sectionScreen, menuScreen, subscribersScreen, planScreen, dueScreen, cancelledScreen, reminderMenuScreen, reminderPreviewScreen, reminderTargets, reminderMessage, planAmount, CANCEL_REASONS } from './lib/adminCabinet.js'
 import {residentRegistryEntries,residentRegistryScreen,residentRegistryCard} from './lib/residentRegistry.js'
+import { process as processCabinetCredentialReminders } from './lib/cabinetCredentialReminders.js'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
 import { registerResidentDemo } from './lib/residentDemo.js'
@@ -1145,13 +1146,12 @@ function hitLimit(map, key, max, windowMs, now = Date.now()) {
   return e.count > max
 }
 const customerLoginAttempts = new Map()
-const registerAttempts = new Map()
 const forgotAttempts = new Map()
 const activateAttempts = new Map()
 const HOUR_MS = 3600 * 1000
 
-// Вход: администратор (логин и пароль из server/.env) или резидент (сгенерированный логин
-// либо почта для старых аккаунтов, lib/accountUsers.js).
+// Вход: администратор (логин и пароль из server/.env) или резидент
+// (сгенерированный логин, lib/accountUsers.js).
 app.post('/api/account/login', (req, res) => {
   const now = Date.now()
   const id = String(req.body?.login ?? '').trim()
@@ -1186,24 +1186,14 @@ async function sendAccountLinkMail({ token, purpose, account }, kind = purpose) 
   return sendMail({ to: account.email, subject: mail.subject, text: mail.text, html: mail.html })
 }
 
-// Регистрация резидента: почта и согласия. Пароль человек задаёт по ссылке из письма. Ответ не зависит от того, есть ли уже
-// такая почта (иначе по ответу можно было бы узнавать, кто зарегистрирован); существующему владельцу уходит письмо «у вас уже есть кабинет».
+// Публичная регистрация резидента отключена: аккаунты создаются только после
+// сверки списка и выдачи реквизитов через Telegram-бота.
 app.post('/api/account/register', async (req, res) => {
-  const body = req.body ?? {}
-  if (!mailConfigured()) return res.status(503).json({ ok: false, error: 'mail_unavailable' })
-  if (hitLimit(registerAttempts, req.ip, 10, HOUR_MS)) return res.status(429).json({ ok: false, error: 'too_many_attempts' })
-  if (!validEmail(body.email)) return res.status(400).json({ ok: false, error: 'bad_email' })
-  if (!consentGiven(body)) return res.status(400).json({ ok: false, error: 'consent_required' })
-  const r = startRegistration({ email: body.email, name: body.name, consentAt: Date.now(), consentVersion: consentVersion(body), marketing: consentChoice(body).marketing, marketingVersion: marketingVersion(body) })
-  if (r.sent) {
-    if (r.purpose === 'activate') recordConsent({ form: 'cabinet_register', version: consentVersion(body), given: true, ...marketingFields(body), name: r.account.name || undefined, email: r.account.email })
-    const mail = await sendAccountLinkMail(r, r.purpose === 'reset' ? 'exists' : 'activate')
-    if (!mail.ok) return res.status(502).json({ ok: false, error: 'mail_failed' })
-  }
-  res.json({ ok: true })
+  return res.status(410).json({ ok: false, error: 'registration_closed' })
 })
 
-// «Забыли пароль»: принимает логин или почту и так же отвечает одинаково независимо от того, есть ли аккаунт.
+// «Забыли пароль»: принимает только сгенерированный логин и так же отвечает
+// одинаково независимо от того, есть ли аккаунт.
 app.post('/api/account/forgot', async (req, res) => {
   if (!mailConfigured()) return res.status(503).json({ ok: false, error: 'mail_unavailable' })
   if (hitLimit(forgotAttempts, req.ip, 10, HOUR_MS)) return res.status(429).json({ ok: false, error: 'too_many_attempts' })
@@ -1233,6 +1223,7 @@ app.post('/api/account/activate', (req, res) => {
   const purpose = peekToken(String(req.body?.token ?? ''))?.purpose
   const r = consumeToken(String(req.body?.token ?? ''), req.body?.password)
   if (r.error) return res.status(r.error === 'bad_token' ? 404 : 400).json({ ok: false, error: r.error })
+  if (!validUsername(r.account.username)) return res.status(410).json({ ok: false, error: 'registration_closed' })
   const loginName = `u:${r.account.id}`
   revokeFor(loginName)
   logActivity(loginName, purpose === 'reset' ? 'password_reset' : 'password_set')
@@ -1291,6 +1282,21 @@ app.post('/api/account/password', (req, res) => {
   revokeFor(cfg.login, bearer(req))
   logActivity(cfg.login, 'password_changed')
   res.json({ ok: true })
+})
+
+// Смена логина резидента (нужен текущий пароль). Старый логин сразу перестаёт работать.
+app.post('/api/account/username', (req, res) => {
+  const cfg = requireAccount(req, res)
+  if (!cfg) return
+  if (!String(cfg.login).startsWith('u:')) return res.status(400).json({ ok: false, error: 'not_supported' })
+  if (hitLimit(customerLoginAttempts, `username:${cfg.login}`, 5, LOGIN_WINDOW_MS)) return res.status(429).json({ ok: false, error: 'too_many_attempts' })
+  const next = String(req.body?.username ?? '').trim()
+  if (sameText(next, String(accountConfig()?.login ?? ''))) return res.status(409).json({ ok: false, error: 'username_taken' })
+  const r = changeAccountUsername(String(cfg.login).slice(2), req.body?.current, next)
+  if (r.error) return res.status(r.error === 'bad_credentials' ? 403 : r.error === 'username_taken' ? 409 : 400).json({ ok: false, error: r.error })
+  revokeFor(cfg.login)
+  logActivity(cfg.login, 'username_changed')
+  res.json({ ok: true, username: r.account.username })
 })
 
 // Привязка Telegram по коду из бота (команда /link, см. sendLinkCode): кабинет узнаёт Telegram id и находит подписку и карточку в боте.
@@ -3935,6 +3941,80 @@ async function finishReview(chatId, flow, message) {
   await sendTelegramMessage(chatId, `Спасибо, отзыв получили! 🙌 Мы его прочитаем${join?.reviewThankedAt ? '.' : ` и, если всё в порядке, добавим +${REVIEW_BONUS_DAYS} дня подписки. Напишем сюда.`}`, back)
 }
 
+// Управление реквизитами кабинета из подтверждённого Telegram-чата. Пароли
+// никогда не записываются в журнал и показываются только в ответе на явное
+// действие пользователя; старый пароль восстановить нельзя.
+async function sendCabinetAccess(chatId) {
+  const account = findByTelegram(chatId)
+  if (!account) {
+    await sendTelegramMessage(chatId, 'К этому Telegram пока не привязан кабинет. Обратитесь в поддержку, чтобы мы сверили данные.', [[{ text: '💬 Поддержка', callback_data: 'u:support' }, { text: '⬅️ Кабинет', callback_data: 'r:menu' }]])
+    return
+  }
+  const issued = issueTemporaryPassword(account.id)
+  if (issued.error === 'too_many_attempts') {
+    await sendTelegramMessage(chatId, 'Новый временный пароль уже выдавался недавно. Подождите минуту и запросите его снова.', [[{ text: '⬅️ Назад', callback_data: 'r:set' }]])
+    return
+  }
+  if (issued.error || !issued.password) {
+    await sendTelegramMessage(chatId, 'Не удалось подготовить доступ. Напишите в поддержку — мы проверим привязку кабинета.', [[{ text: '💬 Поддержка', callback_data: 'u:support' }]])
+    return
+  }
+  await sendTelegramMessage(chatId, `🔐 Доступ в личный кабинет\n\nЛогин: ${account.username}\nВременный пароль: ${issued.password}\n\nСсылка: ${SITE_URL}/cabinet\n\nПосле входа смените временный пароль. Предыдущий пароль больше не действует.`, [[{ text: '🌐 Открыть кабинет', url: `${SITE_URL}/cabinet` }], [{ text: '🔑 Сменить пароль', callback_data: 'r:pass' }, { text: '🪪 Сменить логин', callback_data: 'r:user' }], [{ text: '⬅️ Настройки', callback_data: 'r:set' }]])
+}
+
+async function handleCabinetCredentialFlowInput(chatId, text) {
+  const key = String(chatId)
+  const flow = userFlows.get(key)
+  const account = findByTelegram(chatId)
+  if (!flow || !account) {
+    userFlows.delete(key)
+    await sendTelegramMessage(chatId, 'Не нашли привязанный кабинет. Обратитесь в поддержку.', [[{ text: '💬 Поддержка', callback_data: 'u:support' }]])
+    return
+  }
+  const value = String(text ?? '').trim()
+  if (flow.kind === 'cabinet_password_current') {
+    const checked = verifyLogin(account.username, value)
+    if (checked.error) {
+      await sendTelegramMessage(chatId, 'Текущий пароль не подошёл. Попробуйте ещё раз или нажмите /cancel.', [[{ text: 'Отмена', callback_data: 'r:set' }]])
+      return
+    }
+    userFlows.set(key, { kind: 'cabinet_password_new', current: value })
+    await sendTelegramMessage(chatId, 'Введите новый пароль (не короче 10 символов). Он не будет сохранён в переписке ботом. Отмена — /cancel.')
+    return
+  }
+  if (flow.kind === 'cabinet_password_new') {
+    const result = changeAccountPassword(account.id, flow.current, value)
+    if (result.error) {
+      await sendTelegramMessage(chatId, result.error === 'bad_credentials' ? 'Текущий пароль больше не подходит. Начните смену заново.' : 'Новый пароль не принят. Используйте не менее 10 символов и попробуйте снова.')
+      userFlows.delete(key)
+      return
+    }
+    userFlows.delete(key)
+    await sendTelegramMessage(chatId, '✅ Пароль изменён. Старые сессии сайта закрыты.', [[{ text: '🔐 Логин и пароль', callback_data: 'r:access' }, { text: '⬅️ Настройки', callback_data: 'r:set' }]])
+    return
+  }
+  if (flow.kind === 'cabinet_username_current') {
+    const checked = verifyLogin(account.username, value)
+    if (checked.error) {
+      await sendTelegramMessage(chatId, 'Текущий пароль не подошёл. Попробуйте ещё раз или нажмите /cancel.', [[{ text: 'Отмена', callback_data: 'r:set' }]])
+      return
+    }
+    userFlows.set(key, { kind: 'cabinet_username_new', current: value })
+    await sendTelegramMessage(chatId, 'Введите новый логин: от 4 до 64 латинских букв, цифр, точек, дефисов или подчёркиваний. Отмена — /cancel.')
+    return
+  }
+  if (flow.kind === 'cabinet_username_new') {
+    const result = changeAccountUsername(account.id, flow.current, value)
+    if (result.error) {
+      await sendTelegramMessage(chatId, result.error === 'username_taken' ? 'Такой логин уже занят. Введите другой логин или нажмите /cancel.' : result.error === 'bad_credentials' ? 'Текущий пароль больше не подходит. Начните смену заново.' : 'Логин не принят. Используйте латинские буквы, цифры, точки, дефисы или подчёркивания.')
+      if (result.error !== 'username_taken') userFlows.delete(key)
+      return
+    }
+    userFlows.delete(key)
+    await sendTelegramMessage(chatId, `✅ Логин изменён. Новый логин: ${result.account.username}\nСтарый логин больше не действует.`, [[{ text: '🔐 Логин и пароль', callback_data: 'r:access' }, { text: '⬅️ Настройки', callback_data: 'r:set' }]])
+  }
+}
+
 async function handleResidentCallback(query) {
   const chatId = query.message?.chat?.id
   void ackCallback(query)
@@ -3967,6 +4047,20 @@ async function handleResidentCallback(query) {
   }
   const user = getBotUser(chatId) ?? fromUser ?? {}
   let screen
+  if (action === 'access') {
+    await sendCabinetAccess(chatId)
+    return
+  }
+  if (action === 'pass') {
+    userFlows.set(String(chatId), { kind: 'cabinet_password_current' })
+    await sendTelegramMessage(chatId, 'Введите текущий пароль кабинета. Бот использует его только для проверки и не сохраняет в журнале.')
+    return
+  }
+  if (action === 'user') {
+    userFlows.set(String(chatId), { kind: 'cabinet_username_current' })
+    await sendTelegramMessage(chatId, 'Чтобы сменить логин, сначала введите текущий пароль. Отмена — /cancel.')
+    return
+  }
   if (action === 'renew') {
     if (!paidUntil(join)) screen = { text: 'Неизвестен оплаченный срок. Обратитесь в поддержку для проверки подписки.', keyboard: CHARGE_FAILED_KEYBOARD }
     else if (paidUntil(join) > Date.now()) screen = { text: 'Текущий оплаченный период ещё действует. Новое оформление доступно после его окончания.', keyboard: CABINET_KEYBOARD }
@@ -4042,7 +4136,7 @@ async function sendLinkCode(chatId, from) {
   const code = issueCode(chatId)
   await sendTelegramMessage(
     chatId,
-    `🔗 Код для привязки кабинета на сайте: <code>${code}</code>\n\nВведите его в кабинете на ${SITE_URL.replace(/^https?:\/\//, '')}, раздел «Telegram-бот». Код действует ${CODE_TTL_MS / 60000} минут и срабатывает один раз.\n\nНикому не сообщайте код: с ним можно привязать ваш Telegram к чужому кабинету. Если код просили не вы сами, просто проигнорируйте это сообщение.\n\nНужен кабинет? Зарегистрируйтесь на ${SITE_URL.replace(/^https?:\/\//, '')}/cabinet.`,
+    `🔗 Код для привязки кабинета на сайте: <code>${code}</code>\n\nВведите его в кабинете на ${SITE_URL.replace(/^https?:\/\//, '')}, раздел «Telegram-бот». Код действует ${CODE_TTL_MS / 60000} минут и срабатывает один раз.\n\nНикому не сообщайте код: с ним можно привязать ваш Telegram к чужому кабинету. Если код просили не вы сами, просто проигнорируйте это сообщение.\n\nДоступ в кабинет выдаётся после сверки резидента командой сообщества.`,
     undefined,
     { parseMode: 'HTML' },
   )
@@ -4207,6 +4301,7 @@ async function handleTelegramUpdate(update) {
     const flow = userFlows.get(String(chatId))
     if (flow.kind === 'cancel') await finishCancellation(chatId, flow, text.trim())
     else if (flow.kind === 'review') await finishReview(chatId, flow, message)
+    else if (['cabinet_password_current', 'cabinet_password_new', 'cabinet_username_current', 'cabinet_username_new'].includes(flow.kind)) await handleCabinetCredentialFlowInput(chatId, text)
     else await handleContactFlowInput(chatId, text, message.message_id)
     return
   }
@@ -5313,6 +5408,11 @@ if (BOT_TOKEN && process.env.TELEGRAM_POLLING !== '0') {
 
 setInterval(() => afterResponse('resident-reminders-24h', sendAutoResidentReminders), 60000).unref()
 setInterval(() => afterResponse('access-ending-reminders', sendAccessEndingReminders), 60000).unref()
+// Напоминания администратору о сверке и рассылке доступов: 07:00, 14:00 и 20:00 МСК
+// в заданную дату. Состояние хранится на диске, поэтому каждое окно отправляется один раз.
+setInterval(() => {
+  if (BOT_TOKEN && ADMIN_CHAT_ID) afterResponse('cabinet-credential-reminders', () => processCabinetCredentialReminders((text) => sendTelegramMessage(ADMIN_CHAT_ID, text)))
+}, 30000).unref()
 
 const deliverPaymentAdminNotices=createPaymentAdminDelivery({list:listJoins,patch:patchJoin,send:async(join,n)=>sendTelegramMessage(ADMIN_CHAT_ID,n.type==='automation_review'?n.text:n.type==='access_rescue'
   ? `Восстановление доступа: ${n.name} (@${n.username}). Вход разрешён владельцем; автоматические исключения приостановлены.${n.realPaymentFound?' Исходное подтверждение оплаты найдено.':' Новая оплата в журнале не подтверждена; история денег не изменялась.'}`

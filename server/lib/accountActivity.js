@@ -12,7 +12,7 @@ export const ACTIVITY_TTL_MS = 365 * 24 * 3600 * 1000
 
 /** Какие действия бывают: остальные виды в журнал не пишутся. */
 export const KINDS = new Set([
-  'login', 'password_set', 'password_reset', 'password_changed', 'telegram_linked', 'telegram_unlinked',
+  'login', 'password_set', 'password_reset', 'password_changed', 'username_changed', 'telegram_linked', 'telegram_unlinked',
   'profile_saved', 'contact_updated', 'document_added', 'document_deleted', 'marketing_changed',
   'data_exported', 'deletion_requested', 'support_message', 'support_reply', 'subscription_cancelled', 'card_change_requested',
   'recruiter_message', 'recruiter_reply', 'application_withdrawn', 'reserve_joined', 'reserve_renewed', 'reserve_left',

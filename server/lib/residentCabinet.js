@@ -23,6 +23,7 @@ export function residentMenu(join, user) {
       [{ text: '🔗 Ссылка на сообщество', callback_data: 'r:link' }],
       [{ text: '⭐ Оставить отзыв', callback_data: 'r:rv' }],
       [{ text: '🌐 Кабинет на сайте', callback_data: 'r:site' }],
+      [{ text: '🔐 Логин и пароль кабинета', callback_data: 'r:access' }],
       [{ text: '💬 Поддержка', callback_data: 'u:support' }, { text: '⚙️ Настройки', callback_data: 'r:set' }],
       [{ text: '⬅️ Сообщество', callback_data: 'u:community' }],
     ],
@@ -135,7 +136,7 @@ export function linkScreen(join, url, now = Date.now()) {
 export function settingsScreen(join, user, now = Date.now()) {
   const mailing = user?.mailingConsent === true
   const canCancel = join.status === 'active' && !join.complimentary && !join.ownerAccess // у основателя кнопка тоже есть — чтобы видеть путь клиента (по факту ничего не отключается)
-  const keyboard = [[{ text: mailing ? '🔔 Рассылка: включена (нажми, чтобы выключить)' : '🔕 Рассылка: выключена (нажми, чтобы включить)', callback_data: 'r:mail' }]]
+  const keyboard = [[{ text: '🔐 Логин и пароль кабинета', callback_data: 'r:access' }], [{ text: '✏️ Сменить логин', callback_data: 'r:user' }, { text: '🔑 Сменить пароль', callback_data: 'r:pass' }], [{ text: mailing ? '🔔 Рассылка: включена (нажми, чтобы выключить)' : '🔕 Рассылка: выключена (нажми, чтобы включить)', callback_data: 'r:mail' }]]
   if (canCancel) keyboard.push([{ text: 'Отменить подписку', callback_data: 'r:cancel' }])
   keyboard.push(BACK_ROW)
   const lines = ['⚙️ Настройки личного кабинета', '', `Рекламная рассылка: ${mailing ? 'включена' : 'выключена'}`]
