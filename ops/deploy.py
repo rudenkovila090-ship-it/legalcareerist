@@ -19,6 +19,7 @@ HOST = 'legalcareerist.ru'
 UNIT = 'legalcareerist-release'
 CATALOGS = ('material-catalog.json', 'vacancy-catalog.json', 'event-catalog.json')
 WORKFLOW = '.github/workflows/production.yml'
+CONTENT_ROOT = Path('/var/www/legalcareerist/server/content')
 
 
 def require(ok, message):
@@ -158,6 +159,16 @@ def blob(ref, name):
 
 def checked(root, name):
     target = root/name
+    # The running release keeps resident knowledge files in the established
+    # shared content directory through server/content. Permit writes only
+    # beneath that one canonical directory; all other symlink paths stay blocked.
+    if root == SERVER and name.startswith('content/'):
+        resolved = target.resolve()
+        require(CONTENT_ROOT.is_dir() and CONTENT_ROOT.resolve() == CONTENT_ROOT and
+                root in target.parents and CONTENT_ROOT in resolved.parents and
+                not target.is_symlink() and (not target.exists() or target.is_file()),
+                'Unsafe content path: '+str(target))
+        return target
     require(target.resolve() == target and root in target.parents and
             (not target.exists() or target.is_file()), 'Unsafe path: '+str(target))
     return target
