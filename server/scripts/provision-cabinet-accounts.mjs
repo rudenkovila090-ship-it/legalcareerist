@@ -3,9 +3,10 @@
 // требуют явных флагов --apply и --send.
 import fs from 'node:fs'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { findByUsername, listAccounts, markCredentialsSent, provisionAccount } from '../lib/accountUsers.js'
+import { randomBytes } from 'node:crypto'
+import { findByTelegram, findByUsername, isActive, markCredentialsSent, normUsername, provisionAccount, validUsername } from '../lib/accountUsers.js'
 import { listBotUsers } from '../lib/botUsers.js'
+import { verifyPassword } from '../lib/password.js'
 
 const args = process.argv.slice(2)
 const value = (name, fallback = '') => {
@@ -17,7 +18,9 @@ if (!input) throw new Error('Укажите --input cabinet-credentials-draft.cs
 const expectedCount = Number(value('--expected-count', '73'))
 const apply = args.includes('--apply')
 const send = args.includes('--send')
+const freshPasswords = args.includes('--fresh-passwords')
 if (send && !apply) throw new Error('--send можно использовать только вместе с --apply')
+if (freshPasswords && apply && !send) throw new Error('--fresh-passwords требует --send при создании аккаунтов')
 
 function parseCsv(text) {
   const rows = []
@@ -41,63 +44,98 @@ function parseCsv(text) {
 const rows = parseCsv(fs.readFileSync(path.resolve(input), 'utf8'))
 if (!Number.isInteger(expectedCount) || expectedCount < 1) throw new Error('Некорректный --expected-count')
 if (rows.length !== expectedCount) throw new Error(`Ожидалось ${expectedCount} записей, получено ${rows.length}`)
+if (rows.some((row) => !validUsername(row.login)) || new Set(rows.map((row) => normUsername(row.login))).size !== rows.length) {
+  throw new Error('Некорректные или повторяющиеся логины в списке')
+}
 if ((apply || send) && !args.includes('--force') && rows.some((row) => row.review_status !== 'approved')) {
   throw new Error('Сначала поставьте review_status=approved после сверки списка или используйте --force явно')
 }
 
 const nick = (v) => String(v ?? '').trim().replace(/^@/, '').toLowerCase()
 const botUsers = listBotUsers()
-const ownerId = String(process.env.ACCOUNT_TG_ID || process.env.TELEGRAM_ADMIN_CHAT_ID || '').trim()
+const ownerId = String(process.env.ACCOUNT_TG_ID || '').trim()
 const resolveTelegram = (row) => {
-  if (String(row.tg_id || '').trim()) return String(row.tg_id).trim()
-  if (row.category === 'founder_developer') return ownerId || null
+  const reviewedId = String(row.tg_id || '').trim()
+  if (reviewedId) return /^\d{1,16}$/.test(reviewedId) ? reviewedId : null
   const wanted = nick(row.nickname)
-  if (!wanted || wanted === 'не указан' || wanted.startsWith('не указан')) return null
+  if (!/^[a-z0-9_]{5,32}$/.test(wanted)) return null
   const matches = botUsers.filter((u) => nick(u.username) === wanted)
-  return matches.length === 1 ? String(matches[0].id) : null
+  if (matches.length !== 1) return null
+  const id = String(matches[0].id)
+  if (!/^\d{1,16}$/.test(id) || (row.category === 'founder_developer' && ownerId && ownerId !== id)) return null
+  return id
 }
 
-const status = []
-for (const row of rows) {
-  const telegramId = resolveTelegram(row)
-  const existing = findByUsername(row.login)
-  const item = { number: row.number, name: row.name, nickname: row.nickname, login: row.login, telegramId: telegramId || '', status: 'pending', error: '' }
-  if (!telegramId) item.status = 'needs_telegram_binding'
-  if (existing) item.status = 'existing'
-  if (apply && !existing) {
-    const created = provisionAccount({ username: row.login, password: row.password, name: row.name, tgUserId: telegramId || '', role: row.category === 'ambassador' ? 'ambassador' : 'resident' })
-    if (created.error) { item.status = 'error'; item.error = created.error }
-    else { item.status = telegramId ? 'created' : 'created_needs_telegram_binding'; item.accountId = created.account.id }
-  } else if (apply && existing) item.accountId = existing.id
-  status.push(item)
+const token = String(process.env.TELEGRAM_BOT_TOKEN || '').trim()
+if (send && !token) throw new Error('Для --send нужен TELEGRAM_BOT_TOKEN')
+async function telegram(method, payload) {
+  const response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload), signal: AbortSignal.timeout(15000),
+  })
+  const body = await response.json()
+  return { accepted: response.ok && body.ok === true, code: response.status, result: body.result }
 }
 
-if (send) {
-  const token = String(process.env.TELEGRAM_BOT_TOKEN || '').trim()
-  if (!token) throw new Error('Для --send нужен TELEGRAM_BOT_TOKEN')
-  const base = `https://api.telegram.org/bot${token}/sendMessage`
-  for (const item of status) {
-    if (!item.telegramId || item.status === 'error') continue
-    const account = findByUsername(item.login)
-    if (!account || account.credentialsSentAt) { item.status = account?.credentialsSentAt ? 'already_sent' : item.status; continue }
-    const row = rows.find((r) => r.login === item.login)
-    const message = [
+if (send && !(await telegram('getMe', {}).catch(() => null))?.accepted) {
+  throw new Error('Не удалось подтвердить подключение Telegram-бота')
+}
+
+const assignments = rows.map((row) => ({ row, telegramId: resolveTelegram(row) }))
+const assignmentsPerId = new Map()
+for (const { telegramId } of assignments) {
+  if (telegramId) assignmentsPerId.set(telegramId, (assignmentsPerId.get(telegramId) ?? 0) + 1)
+}
+
+async function processRow(row, telegramId, item) {
+  if (!telegramId) return 'needs_telegram_binding'
+  if (assignmentsPerId.get(telegramId) > 1) return 'telegram_conflict'
+  let account = findByUsername(row.login)
+  const boundAccount = findByTelegram(telegramId)
+  if ((account && (!isActive(account) || String(account.tgUserId) !== telegramId)) || (boundAccount && boundAccount.id !== account?.id)) {
+    return 'account_conflict'
+  }
+  if (account?.credentialsSentAt) return 'already_sent'
+  if (!apply) return account ? 'existing' : 'ready'
+  if (account && (freshPasswords || !verifyPassword(row.password, account.passwordHash))) return 'existing_needs_review'
+
+  if (send) {
+    const chat = await telegram('getChat', { chat_id: telegramId }).catch(() => null)
+    if (!chat?.accepted) { item.error = chat ? `telegram_${chat.code}` : 'telegram_unavailable'; return 'telegram_unverified' }
+    const wanted = nick(row.nickname)
+    if (chat.result?.type !== 'private' || String(chat.result.id) !== telegramId ||
+      (/^[a-z0-9_]{5,32}$/.test(wanted) && nick(chat.result.username) !== wanted)) return 'telegram_identity_mismatch'
+  }
+
+  const password = freshPasswords ? randomBytes(24).toString('base64url') : row.password
+  if (!account) {
+    const created = provisionAccount({ username: row.login, password, name: row.name, tgUserId: telegramId, role: row.category === 'ambassador' ? 'ambassador' : 'resident' })
+    if (created.error) { item.error = created.error; return 'error' }
+    account = created.account
+  }
+  if (!send) return 'created'
+
+  const message = [
       '🔐 Доступ в личный кабинет «Карьерный юрист»',
       '',
-      `Логин: ${row.login}`,
-      `Пароль: ${row.password}`,
+      `Логин: ${account.username}`,
+      `Пароль: ${password}`,
       '',
       'Сайт: https://legalcareerist.ru/cabinet',
       'После первого входа смените пароль в разделе «Настройки».',
-    ].join('\n')
-    try {
-      const response = await fetch(base, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ chat_id: item.telegramId, text: message }) })
-      const body = await response.json().catch(() => ({}))
-      if (!response.ok || !body.ok) { item.status = 'send_failed'; item.error = String(body.description || `HTTP ${response.status}`).slice(0, 180); continue }
-      markCredentialsSent(account.id)
-      item.status = 'sent'
-    } catch (e) { item.status = 'send_failed'; item.error = String(e?.message || e).slice(0, 180) }
-  }
+  ].join('\n')
+  const delivery = await telegram('sendMessage', { chat_id: telegramId, text: message }).catch(() => null)
+  if (!delivery || delivery.code >= 500) return 'delivery_uncertain'
+  if (!delivery.accepted) { item.error = `telegram_${delivery.code}`; return 'send_failed' }
+  if (!markCredentialsSent(account.id)) return 'delivery_uncertain'
+  return 'sent'
+}
+
+const status = []
+for (const { row, telegramId } of assignments) {
+  const item = { number: row.number, name: row.name, nickname: row.nickname, login: row.login, telegramId: telegramId || '', status: 'pending', error: '' }
+  item.status = await processRow(row, telegramId, item)
+  status.push(item)
 }
 
 const report = value('--report', path.join(path.dirname(path.resolve(input)), `cabinet-provision-status-${Date.now()}.json`))
