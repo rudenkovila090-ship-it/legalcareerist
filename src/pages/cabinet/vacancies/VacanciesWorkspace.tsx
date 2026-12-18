@@ -38,7 +38,7 @@ export default function VacanciesWorkspace({ page, ctx }: { page: CabinetPage; c
   ]
 
   return (
-    <Workspace><div className="mb-3 rounded-2xl bg-ink px-4 py-4 text-white"><h2 className="text-base font-semibold">Ваш следующий карьерный шаг</h2><p className="mt-1 text-xs text-white/70">Вакансии, отклики и общение с рекрутером — в одном месте.</p></div>
+    <Workspace>
       <StatStrip>
         <Stat label="Открытых вакансий" value={openCount} hint="на сайте и в кабинете" to="/cabinet/vacancies" />
         <Stat label="Откликов в работе" value={num(v?.active)} hint={v ? `всего ${v.applications}` : undefined} to="/cabinet/applications" />

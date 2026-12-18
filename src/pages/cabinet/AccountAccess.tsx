@@ -14,7 +14,6 @@ import {
   type ActivationInfo,
   type CabinetUser,
 } from '../../lib/cabinet'
-import { sections } from './sections'
 import { Card } from './ui'
 import { inputClass, labelClass } from './shared'
 
@@ -99,54 +98,11 @@ export function Landing({ notice, onSignedIn }: { notice?: string; onSignedIn: (
   const asked = params.get('mode')
   const [mode, setMode] = useState<Mode>(asked === 'forgot' ? asked : 'login')
 
-  const ready = sections.filter((s) => s.ready)
-
   return (
-    <div>
-      <PageHero
-        eyebrow="Личный кабинет"
-        title="Личный кабинет"
-        description="Покупки и билеты, подписка на сообщество, профиль и документы в одном месте. Войдите по логину и паролю из сообщения бота."
-      />
-      <div className="container-page grid gap-6 py-12 lg:grid-cols-[1fr_24rem]">
-        <section data-frame className="glass h-fit rounded-frame p-6">
-          <h2 className="text-xl font-semibold">Что доступно сейчас</h2>
-          <ul className="mt-4 grid gap-x-6 gap-y-2 text-sm text-ink/80 sm:grid-cols-2">
-            {ready.map((s) => (
-              <li key={s.id} className="flex items-start gap-2.5">
-                <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-gold" aria-hidden="true" />
-                {s.title}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-5 text-sm text-ink/60">Остальные разделы — отклики и интервью, карьерный план, оценка рынка — подключаем по очереди.</p>
-          <p className="mt-5 border-t border-ink/10 pt-4 text-xs text-ink/50">
-            Для новых резидентов логин и временный пароль приходят через Telegram-бота. Мы храним пароль только в зашифрованном виде и не можем его прочитать.
-            Данные кабинета не попадают в Яндекс Метрику.
-          </p>
-        </section>
-
-        {/* на телефоне форма выше списка: человек пришёл войти */}
-        <div data-frame className="glass order-first h-fit rounded-frame p-6 lg:order-none">
-          {mode !== 'forgot' && (
-            <div className="mb-5 rounded-full bg-ink/[0.06] p-1" role="tablist" aria-label="Вход">
-              {(['login'] as const).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  role="tab"
-                  aria-selected={mode === m}
-                  onClick={() => setMode(m)}
-                  className={`rounded-full py-2 text-sm font-semibold transition-colors ${mode === m ? 'bg-white text-ink shadow-sm' : 'text-ink/50 hover:text-ink'}`}
-                >
-                  Вход
-                </button>
-              ))}
-            </div>
-          )}
-          {mode === 'login' && <LoginForm notice={notice} onSignedIn={onSignedIn} onForgot={() => setMode('forgot')} />}
-          {mode === 'forgot' && <ForgotForm onBack={() => setMode('login')} />}
-        </div>
+    <div className="container-page flex justify-center py-12 sm:py-16">
+      <div data-frame className="glass h-fit w-full max-w-md rounded-frame p-6 sm:p-8">
+        {mode === 'login' && <LoginForm notice={notice} onSignedIn={onSignedIn} onForgot={() => setMode('forgot')} />}
+        {mode === 'forgot' && <ForgotForm onBack={() => setMode('login')} />}
       </div>
     </div>
   )
@@ -184,6 +140,7 @@ function LoginForm({ notice, onSignedIn, onForgot }: { notice?: string; onSigned
 
   return (
     <form onSubmit={handleSubmit} className="grid gap-4">
+      <h1 className="mb-2 text-center text-2xl font-semibold tracking-tight">Вход в личный кабинет</h1>
       <div>
         <label className={labelClass} htmlFor="cabinet-login">Логин</label>
         <input id="cabinet-login" value={login} onChange={(e) => setLogin(e.target.value)} type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Ваш логин" autoComplete="username" required className={inputClass} />

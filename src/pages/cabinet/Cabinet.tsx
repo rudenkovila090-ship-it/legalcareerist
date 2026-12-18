@@ -74,8 +74,8 @@ export default function Cabinet() {
     }
   }, [authed, section])
 
-  // Приветствие «Здравствуйте, Имя» показывает шапка сайта, пока кабинет открыт.
-  const greetingName = session.state === 'authed' ? (session.user.contact.name || session.user.name).split(' ')[0] : null
+  // Показываем полное ФИО резидента в шапке сайта, пока открыт кабинет.
+  const greetingName = session.state === 'authed' ? (session.user.contact.name || session.user.name).trim() : null
   useEffect(() => {
     setCabinetGreeting(greetingName)
     return () => setCabinetGreeting(null)
