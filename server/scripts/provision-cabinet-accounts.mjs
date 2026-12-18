@@ -14,6 +14,7 @@ const value = (name, fallback = '') => {
 }
 const input = value('--input')
 if (!input) throw new Error('Укажите --input cabinet-credentials-draft.csv')
+const expectedCount = Number(value('--expected-count', '73'))
 const apply = args.includes('--apply')
 const send = args.includes('--send')
 if (send && !apply) throw new Error('--send можно использовать только вместе с --apply')
@@ -38,7 +39,8 @@ function parseCsv(text) {
 }
 
 const rows = parseCsv(fs.readFileSync(path.resolve(input), 'utf8'))
-if (rows.length !== 75) throw new Error(`Ожидалось 75 записей, получено ${rows.length}`)
+if (!Number.isInteger(expectedCount) || expectedCount < 1) throw new Error('Некорректный --expected-count')
+if (rows.length !== expectedCount) throw new Error(`Ожидалось ${expectedCount} записей, получено ${rows.length}`)
 if ((apply || send) && !args.includes('--force') && rows.some((row) => row.review_status !== 'approved')) {
   throw new Error('Сначала поставьте review_status=approved после сверки списка или используйте --force явно')
 }
