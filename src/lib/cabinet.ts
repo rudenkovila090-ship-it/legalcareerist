@@ -27,6 +27,8 @@ export interface ContactInfo {
 export interface CabinetUser {
   capabilities?: { manageMaterials: boolean }
   login: string
+  /** Пользовательский логин кабинета; у старых аккаунтов совпадает с email. */
+  username?: string
   name: string
   /** Имя, почта и телефон для связи (раздел «Личные данные и контакты»). */
   contact: ContactInfo
@@ -66,7 +68,7 @@ export interface ConsentsInfo {
   marketingAt: number | null
 }
 
-/** Резидент входит по почте; администратор — по логину из настроек сервера (у него логин без «u:»). */
+/** Резидент входит по сгенерированному логину (старые аккаунты также по email); администратор — по логину из настроек сервера. */
 export const isResidentAccount = (user: CabinetUser) => user.login.startsWith('u:')
 
 export function getToken(): string {
@@ -112,7 +114,7 @@ export async function signIn(login: string, password: string): Promise<SignInRes
 
 // ---- Аккаунт резидента: регистрация по почте, пароль по ссылке из письма ----
 
-export type AccountError = 'bad_email' | 'consent_required' | 'too_many_attempts' | 'mail_failed' | 'mail_unavailable' | 'network' | 'error'
+export type AccountError = 'bad_email' | 'bad_login' | 'consent_required' | 'too_many_attempts' | 'mail_failed' | 'mail_unavailable' | 'network' | 'error'
 export type PasswordError = 'password_short' | 'password_long' | 'password_weak'
 
 async function postPublic<T extends object>(path: string, body: object): Promise<{ ok: true; data: T } | { ok: false; error: string }> {
@@ -131,9 +133,9 @@ export async function registerAccount(input: { email: string; name: string; cons
   return r.ok ? { ok: true } : { ok: false, error: r.error as AccountError }
 }
 
-/** «Забыли пароль»: если аккаунт есть, на почту уходит ссылка; ответ всегда одинаковый. */
-export async function requestPasswordReset(email: string): Promise<{ ok: true } | { ok: false; error: AccountError }> {
-  const r = await postPublic('/api/account/forgot', { email })
+/** «Забыли пароль»: для аккаунта с подтверждённой почтой уходит ссылка; ответ всегда одинаковый. */
+export async function requestPasswordReset(login: string): Promise<{ ok: true } | { ok: false; error: AccountError }> {
+  const r = await postPublic('/api/account/forgot', { login })
   return r.ok ? { ok: true } : { ok: false, error: r.error as AccountError }
 }
 

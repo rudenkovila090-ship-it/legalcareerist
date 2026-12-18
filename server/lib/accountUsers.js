@@ -1,5 +1,7 @@
-// Аккаунты резидентов в личном кабинете на сайте: вход по почте и паролю. Записи — data/accounts.json (id → запись).
-// Пароль человек задаёт сам по ссылке из письма (так нельзя занять чужую почту: пароль ставит тот, кто читает письмо).
+// Аккаунты резидентов в личном кабинете на сайте: вход по сгенерированному логину
+// (для старых аккаунтов также по почте) и паролю. Записи — data/accounts.json (id → запись).
+// Пароль человек задаёт сам по ссылке из письма либо получает как одноразовый
+// доступ от администратора через защищённый канал.
 // Ссылка одноразовая, живёт 24 часа (подтверждение почты) или 2 часа (восстановление); на сервере только её sha256.
 // Для остальных хранилищ кабинета (профиль, документы, согласия) аккаунт — это логин «u:<id>».
 import fs from 'node:fs'
@@ -13,7 +15,7 @@ const FILE = path.join(DATA_DIR, 'accounts.json')
 export const ACTIVATE_TTL_MS = 24 * 3600 * 1000
 export const RESET_TTL_MS = 2 * 3600 * 1000
 const MAIL_GAP_MS = 60 * 1000 // письмо для одного адреса не чаще раза в минуту
-const FAIL_LIMIT = 8 // неудачных входов подряд на одну почту
+const FAIL_LIMIT = 8 // неудачных входов подряд на один логин
 const FAIL_WINDOW_MS = 15 * 60 * 1000
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
@@ -21,6 +23,14 @@ export const normEmail = (v) => String(v ?? '').trim().toLowerCase()
 export const validEmail = (v) => {
   const e = normEmail(v)
   return e.length <= 120 && EMAIL_RE.test(e)
+}
+
+// Логины кабинета не зависят от почты и Telegram username. Они генерируются
+// администратором, поэтому разрешаем только предсказуемый ASCII-набор символов.
+export const normUsername = (v) => String(v ?? '').trim().toLowerCase()
+export const validUsername = (v) => {
+  const u = normUsername(v)
+  return u.length >= 4 && u.length <= 64 && /^[a-z0-9][a-z0-9._-]*$/.test(u)
 }
 
 function load() {
@@ -47,6 +57,15 @@ export const listAccounts = () => Object.values(load())
 export const findByEmail = (email) => {
   const e = normEmail(email)
   return e ? listAccounts().find((a) => a.email === e) ?? null : null
+}
+export const findByUsername = (username) => {
+  const u = normUsername(username)
+  return u ? listAccounts().find((a) => normUsername(a.username) === u) ?? null : null
+}
+export const findByLogin = (login) => {
+  const raw = String(login ?? '').trim()
+  if (!raw) return null
+  return findByUsername(raw) ?? findByEmail(raw)
 }
 /** Подтверждённый аккаунт с паролем: только он может входить. */
 export const isActive = (a) => Boolean(a?.passwordHash && a.verifiedAt && !a.deletedAt)
@@ -90,12 +109,11 @@ export function startRegistration({ email, name, consentAt, consentVersion, mark
   return { sent: true, token, purpose, account }
 }
 
-/** «Забыли пароль»: ссылка есть только у подтверждённого аккаунта. null — аккаунта нет или письмо слишком частое. */
-export function startReset(email, now = Date.now()) {
+/** «Забыли пароль»: ссылка есть только у подтверждённого аккаунта с почтой. */
+export function startReset(login, now = Date.now()) {
   const data = load()
-  const e = normEmail(email)
-  const account = Object.values(data).find((a) => a.email === e)
-  if (!isActive(account) || now - (account.lastMailAt ?? 0) < MAIL_GAP_MS) return null
+  const account = findByLogin(login)
+  if (!isActive(account) || !validEmail(account.email) || now - (account.lastMailAt ?? 0) < MAIL_GAP_MS) return null
   const token = issue(data, account, 'reset', now)
   return { token, purpose: 'reset', account }
 }
@@ -122,7 +140,7 @@ export function consumeToken(rawToken, password, now = Date.now()) {
   const data = load()
   const account = byToken(data, rawToken, now)
   if (!account) return { error: 'bad_token' }
-  const bad = checkNewPassword(password, account.email)
+  const bad = checkNewPassword(password, account.username || account.email)
   if (bad) return { error: bad }
   account.passwordHash = hashPassword(password)
   account.verifiedAt ??= now
@@ -134,11 +152,11 @@ export function consumeToken(rawToken, password, now = Date.now()) {
   return { account }
 }
 
-/** Вход по почте и паролю. { account } или { error: 'bad_credentials' | 'too_many_attempts' }. */
-export function verifyLogin(email, password, now = Date.now()) {
+/** Вход по сгенерированному логину или (для старых аккаунтов) по почте. */
+export function verifyLogin(login, password, now = Date.now()) {
   const data = load()
-  const e = normEmail(email)
-  const account = Object.values(data).find((a) => a.email === e)
+  const raw = String(login ?? '').trim()
+  const account = findByLogin(raw)
   const fails = (account?.fails ?? []).filter((t) => now - t < FAIL_WINDOW_MS)
   if (account && fails.length >= FAIL_LIMIT) return { error: 'too_many_attempts' }
   // пароль проверяется всегда (для неизвестной почты и неподтверждённого аккаунта — по пустышке), чтобы время ответа не выдавало, есть ли такой человек
@@ -163,13 +181,58 @@ export function changePassword(id, current, next, now = Date.now()) {
   const data = load()
   const account = data[id]
   if (!isActive(account) || !verifyPassword(String(current ?? ''), account.passwordHash)) return { error: 'bad_credentials' }
-  const bad = checkNewPassword(next, account.email)
+  const bad = checkNewPassword(next, account.username || account.email)
   if (bad) return { error: bad }
   account.passwordHash = hashPassword(next)
   account.passwordChangedAt = now
   data[id] = account
   save(data)
   return { ok: true }
+}
+
+/**
+ * Создаёт аккаунт с уже сгенерированным логином и паролем.
+ * Функция предназначена для авторизованного серверного скрипта импорта.
+ * Открытый пароль наружу не сохраняется — в accounts.json остаётся только hash.
+ */
+export function provisionAccount({ username, password, name, tgUserId, email, role, consentAt, now = Date.now() }) {
+  const u = normUsername(username)
+  if (!validUsername(u)) return { error: 'bad_username' }
+  const bad = checkNewPassword(password, u)
+  if (bad) return { error: bad }
+  const data = load()
+  if (Object.values(data).some((a) => normUsername(a.username) === u || (!a.username && normEmail(a.email) === u))) return { error: 'username_taken' }
+  const tg = String(tgUserId ?? '').trim()
+  if (tg && Object.values(data).some((a) => String(a.tgUserId ?? '') === tg)) return { error: 'telegram_taken' }
+  const id = newId(data)
+  const account = {
+    id,
+    username: u,
+    email: validEmail(email) ? normEmail(email) : '',
+    name: cleanName(name) || u,
+    tgUserId: tg || undefined,
+    role: role === 'ambassador' ? 'ambassador' : 'resident',
+    createdAt: now,
+    consentAt: consentAt ?? now,
+    passwordHash: hashPassword(password),
+    verifiedAt: now,
+    passwordChangedAt: now,
+    fails: [],
+  }
+  data[id] = account
+  save(data)
+  return { account }
+}
+
+/** Отмечает, что первоначальные реквизиты были доставлены через подтверждённый канал. */
+export function markCredentialsSent(id, now = Date.now()) {
+  const data = load()
+  const account = data[id]
+  if (!account) return null
+  account.credentialsSentAt = now
+  data[id] = account
+  save(data)
+  return account
 }
 
 /** Согласие на рекламные сообщения (включить и отозвать можно в любой момент). */
@@ -281,10 +344,11 @@ export function deleteAccount(id) {
 export function contextOf(account) {
   return {
     login: `u:${account.id}`,
+    username: account.username || account.email || `resident_${account.id.slice(0, 8)}`,
     tgId: account.tgUserId ?? '',
     tgLinkedAt: account.tgLinkedAt ?? null,
-    name: account.name || account.email,
-    email: account.email,
+    name: account.name || account.username || account.email,
+    email: account.email || '',
     contactEmail: account.contactEmail,
     phone: '', // телефон не подтверждён, по нему чужие записи не подтягиваем
     contactName: account.name ?? '',

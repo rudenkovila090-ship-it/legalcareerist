@@ -100,6 +100,7 @@ export function accountProfile(cfg, now = Date.now()) {
   const botName = [bot?.firstName, bot?.lastName].filter(Boolean).join(' ')
   return {
     login: cfg.login,
+    username: cfg.username || cfg.login,
     name: cfg.name || botName || cfg.login,
     role: 'client',
     communityRole: cfg.tgId && listAmbassadors().some(a => String(a.tgUserId || '') === String(cfg.tgId) || (bot?.username && String(a.telegram || '').trim().replace(/^https?:\/\/t\.me\//i, '').replace(/^@/, '').toLowerCase() === bot.username.toLowerCase())) ? 'ambassador' : 'resident',

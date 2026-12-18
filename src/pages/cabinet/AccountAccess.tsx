@@ -20,14 +20,15 @@ import { sections } from './sections'
 import { Card } from './ui'
 import { inputClass, labelClass } from './shared'
 
-// Вход в кабинет без пароля из почты не работает: человек регистрируется по почте, на неё приходит ссылка, а пароль он задаёт сам
-// на странице по этой ссылке (так никто не занимает чужой адрес). Дальше вход — почта и пароль, «Забыли пароль» шлёт новую ссылку.
+// Вход в кабинет — по логину и паролю. Новые резиденты получают сгенерированный логин
+// через бота, старые аккаунты могут продолжать входить по почте.
 
 const SUPPORT_EMAIL = 'info@legalcareerist.ru'
 
 const accountError = (code: AccountError): string =>
   ({
     bad_email: 'Проверьте адрес почты: он указан не полностью.',
+    bad_login: 'Укажите логин или почту.',
     consent_required: 'Отметьте две обязательные галочки внизу формы.',
     too_many_attempts: 'Слишком много попыток. Попробуйте через час.',
     mail_failed: 'Не получилось отправить письмо. Попробуйте еще раз через минуту.',
@@ -108,7 +109,7 @@ export function Landing({ notice, onSignedIn }: { notice?: string; onSignedIn: (
       <PageHero
         eyebrow="Личный кабинет"
         title="Личный кабинет"
-        description="Покупки и билеты, подписка на сообщество, профиль и документы в одном месте. Войдите по почте, которую указывали при покупке: так мы найдем ваши оплаты."
+        description="Покупки и билеты, подписка на сообщество, профиль и документы в одном месте. Войдите по логину и паролю из сообщения бота."
       />
       <div className="container-page grid gap-6 py-12 lg:grid-cols-[1fr_24rem]">
         <section data-frame className="glass h-fit rounded-frame p-6">
@@ -123,7 +124,7 @@ export function Landing({ notice, onSignedIn }: { notice?: string; onSignedIn: (
           </ul>
           <p className="mt-5 text-sm text-ink/60">Остальные разделы — отклики и интервью, карьерный план, оценка рынка — подключаем по очереди.</p>
           <p className="mt-5 border-t border-ink/10 pt-4 text-xs text-ink/50">
-            Пароль вы задаете сами по ссылке из письма. Мы храним его только в зашифрованном виде и не можем его прочитать.
+            Для новых резидентов логин и временный пароль приходят через Telegram-бота. Мы храним пароль только в зашифрованном виде и не можем его прочитать.
             Данные кабинета не попадают в Яндекс Метрику.
           </p>
         </section>
@@ -175,7 +176,7 @@ function LoginForm({ notice, onSignedIn, onForgot, onRegister }: { notice?: stri
         r.error === 'too_many_attempts' ? 'Слишком много попыток. Попробуйте через 15 минут.'
         : r.error === 'not_configured' ? 'Вход пока не настроен.'
         : r.error === 'network' ? 'Не получилось связаться с сервером. Попробуйте еще раз.'
-        : 'Неверная почта или пароль.',
+        : 'Неверный логин или пароль.',
       )
       return
     }
@@ -188,8 +189,8 @@ function LoginForm({ notice, onSignedIn, onForgot, onRegister }: { notice?: stri
   return (
     <form onSubmit={handleSubmit} className="grid gap-4">
       <div>
-        <label className={labelClass} htmlFor="cabinet-login">Почта</label>
-        <input id="cabinet-login" value={login} onChange={(e) => setLogin(e.target.value)} type="text" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="name@example.ru" autoComplete="username" required className={inputClass} />
+        <label className={labelClass} htmlFor="cabinet-login">Логин или почта</label>
+        <input id="cabinet-login" value={login} onChange={(e) => setLogin(e.target.value)} type="text" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="Ваш логин" autoComplete="username" required className={inputClass} />
       </div>
       <div>
         <label className={labelClass} htmlFor="cabinet-password">Пароль</label>
@@ -331,11 +332,11 @@ function ForgotForm({ onBack }: { onBack: () => void }) {
     >
       <div>
         <h2 className="text-lg font-semibold">Восстановление пароля</h2>
-        <p className="mt-1 text-sm text-ink/60">Укажите почту кабинета. Мы отправим ссылку, по которой можно задать новый пароль.</p>
+        <p className="mt-1 text-sm text-ink/60">Укажите логин или почту. Если к аккаунту привязана почта, мы отправим ссылку для нового пароля.</p>
       </div>
       <div>
-        <label className={labelClass} htmlFor="forgot-email">Почта</label>
-        <input id="forgot-email" value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoComplete="email" required placeholder="name@example.ru" className={inputClass} />
+        <label className={labelClass} htmlFor="forgot-email">Логин или почта</label>
+        <input id="forgot-email" value={email} onChange={(e) => setEmail(e.target.value)} type="text" autoComplete="username" required placeholder="Ваш логин" className={inputClass} />
       </div>
       {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       <button type="submit" disabled={busy} className={submitClass}>{busy ? 'Отправляем…' : 'Отправить ссылку'}</button>
@@ -465,16 +466,16 @@ export function PasswordSection({ user }: { user: CabinetUser }) {
         <h2 className="text-lg font-semibold">Как вы входите</h2>
         <dl className="mt-4 space-y-3 text-sm">
           <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
-            <dt className="text-ink/70">Почта для входа</dt>
-            <dd className="break-words font-medium">{user.email}</dd>
+            <dt className="text-ink/70">Логин</dt>
+            <dd className="break-words font-medium">{user.username || user.email}</dd>
           </div>
         </dl>
-        <p className="mt-4 text-xs text-ink/50">Подписка и билеты находятся по этой почте. Если вы покупали с другого адреса, напишите нам: {SUPPORT_EMAIL}.</p>
+        <p className="mt-4 text-xs text-ink/50">Почта в профиле используется для связи, а вход выполняется по логину. Если забыли пароль, напишите в поддержку через бота.</p>
       </Card>
 
       <form data-frame onSubmit={handleSubmit} className="glass space-y-4 rounded-frame p-6">
         <h2 className="text-lg font-semibold">Сменить пароль</h2>
-        <input type="text" name="username" value={user.email ?? ''} autoComplete="username" readOnly tabIndex={-1} aria-hidden="true" className="sr-only" />
+        <input type="text" name="username" value={user.username || user.email || ''} autoComplete="username" readOnly tabIndex={-1} aria-hidden="true" className="sr-only" />
         <PasswordField value={current} onChange={setCurrent} label="Текущий пароль" autoComplete="current-password" />
         <PasswordField value={next} onChange={setNext} label="Новый пароль" autoComplete="new-password" hint={PASSWORD_HINT} />
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
@@ -482,7 +483,7 @@ export function PasswordSection({ user }: { user: CabinetUser }) {
           <button type="submit" disabled={busy} className={submitClass}>{busy ? 'Сохраняем…' : 'Сменить пароль'}</button>
           {saved && <span role="status" className="text-sm font-medium text-emerald-700">Пароль изменен. На других устройствах вход закрыт.</span>}
         </div>
-        <p className="text-xs text-ink/50">Не помните текущий? Выйдите и нажмите «Забыли пароль» на странице входа: мы пришлем ссылку на почту.</p>
+        <p className="text-xs text-ink/50">Не помните текущий пароль? Напишите в поддержку через Telegram-бота, если у аккаунта нет подтверждённой почты.</p>
       </form>
     </div>
   )

@@ -1150,7 +1150,8 @@ const forgotAttempts = new Map()
 const activateAttempts = new Map()
 const HOUR_MS = 3600 * 1000
 
-// Вход: администратор (логин и пароль из server/.env) или резидент (почта и пароль, lib/accountUsers.js).
+// Вход: администратор (логин и пароль из server/.env) или резидент (сгенерированный логин
+// либо почта для старых аккаунтов, lib/accountUsers.js).
 app.post('/api/account/login', (req, res) => {
   const now = Date.now()
   const id = String(req.body?.login ?? '').trim()
@@ -1168,7 +1169,7 @@ app.post('/api/account/login', (req, res) => {
     logActivity(cfg.login, 'login')
     return res.json({ ok: true, token: r.token, expiresAt: r.expiresAt })
   }
-  // Резидент: не больше 60 попыток за 15 минут с одного адреса и 8 неудачных подряд на одну почту (lib/accountUsers.js).
+  // Резидент: не больше 60 попыток за 15 минут с одного адреса и 8 неудачных подряд на один логин (lib/accountUsers.js).
   if (hitLimit(customerLoginAttempts, req.ip, 60, LOGIN_WINDOW_MS, now)) return res.status(429).json({ ok: false, error: 'too_many_attempts' })
   const r = verifyLogin(id, req.body?.password, now)
   if (r.error === 'too_many_attempts') return res.status(429).json({ ok: false, error: 'too_many_attempts' })
@@ -1178,7 +1179,7 @@ app.post('/api/account/login', (req, res) => {
   res.json({ ok: true, token: session.token, expiresAt: session.expiresAt })
 })
 
-/** Письмо со ссылкой «задать пароль» (подтверждение почты или восстановление). Возвращает { ok, error? } как sendMail. */
+/** Письмо со ссылкой «задать пароль» (подтверждение почты или восстановление). */
 async function sendAccountLinkMail({ token, purpose, account }, kind = purpose) {
   const link = `${SITE_URL}/cabinet/activate?token=${token}`
   const mail = composeAccountMail({ kind, link, name: account.name, hours: (purpose === 'reset' ? RESET_TTL_MS : ACTIVATE_TTL_MS) / HOUR_MS })
@@ -1202,12 +1203,13 @@ app.post('/api/account/register', async (req, res) => {
   res.json({ ok: true })
 })
 
-// «Забыли пароль»: так же отвечаем одинаково независимо от того, есть ли аккаунт.
+// «Забыли пароль»: принимает логин или почту и так же отвечает одинаково независимо от того, есть ли аккаунт.
 app.post('/api/account/forgot', async (req, res) => {
   if (!mailConfigured()) return res.status(503).json({ ok: false, error: 'mail_unavailable' })
   if (hitLimit(forgotAttempts, req.ip, 10, HOUR_MS)) return res.status(429).json({ ok: false, error: 'too_many_attempts' })
-  if (!validEmail(req.body?.email)) return res.status(400).json({ ok: false, error: 'bad_email' })
-  const r = startReset(req.body.email)
+  const login = String(req.body?.login ?? req.body?.email ?? '').trim()
+  if (!login || login.length > 120) return res.status(400).json({ ok: false, error: 'bad_login' })
+  const r = startReset(login)
   if (r) {
     const mail = await sendAccountLinkMail(r)
     if (!mail.ok) return res.status(502).json({ ok: false, error: 'mail_failed' })
