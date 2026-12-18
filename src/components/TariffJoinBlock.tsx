@@ -116,36 +116,29 @@ export default function TariffJoinBlock() {
       <p className="mt-2 text-sm text-white/60">
         Доступ к закрытому сообществу открывается автоматически в Telegram-боте сразу после оплаты.
       </p>
+      <p className="mt-2 text-sm text-white/75">Подписка включает возможности резидентства: закрытый чат, базу знаний, мероприятия и другие материалы сообщества.</p>
 
       <div className="mx-auto mt-6 grid max-w-3xl gap-3 sm:grid-cols-3">
         {tariffs.map((t) => {
           return (
             <div data-frame
               key={t.id}
-              className="glass-dark relative flex min-h-60 flex-col items-center rounded-frame p-5 pt-7 text-center"
+              className="glass-dark relative flex min-h-60 flex-col items-stretch rounded-frame p-5 text-left"
             >
-              <div className="text-xs font-medium uppercase tracking-wide text-white/50">Подписка</div>
+              <div className="text-xs font-medium uppercase tracking-wide text-white/50">Подписка сообщества</div>
               <div className="mt-1 text-base font-semibold">{t.period}</div>
-              <div className="mt-2 text-2xl font-semibold text-gold-light">{t.priceLabel}</div>
-              <div className="mt-3 flex-1" />
-              {t.id === '1m' ? (
-                <p className="text-xs leading-relaxed text-white/50">{t.note}</p>
-              ) : (
-                <span className="rounded-full bg-emerald-400/15 px-3 py-1.5 text-xs font-semibold leading-snug text-emerald-300">
-                  {t.note.split(' · ').map((line, i) => (
-                    <span key={i} className="block">
-                      {line}
-                    </span>
-                  ))}
-                </span>
-              )}
+              <div className="mt-3 text-2xl font-semibold text-gold-light">{t.priceLabel}</div>
+              <div className="mt-1 text-xs text-white/60">за весь период</div>
               <button
                 type="button"
                 onClick={() => openModal(t.id)}
                 className="mt-4 w-full rounded-lg bg-gold-light py-2.5 text-sm font-semibold text-ink hover:opacity-90"
               >
-                Оплатить
+                Выбрать тариф
               </button>
+              <div className="mt-4 border-t border-white/15 pt-3 text-xs leading-relaxed text-white/60">
+                {t.note}
+              </div>
             </div>
           )
         })}

@@ -516,7 +516,7 @@ export default function CommunityHome() {
                       />
                       <span className="community-tariff-period">{t.period}</span>
                       <span className="community-tariff-price">{t.priceLabel}</span>
-                      <span className="community-tariff-billing">за весь период</span>
+                      <span className="community-tariff-billing">итого за {t.period}</span>
                       {t.id === '1m' ? (
                         <span className="community-tariff-note">{t.note}</span>
                       ) : (
@@ -533,7 +533,7 @@ export default function CommunityHome() {
                         }}
                         className="btn-accent community-tariff-pay"
                       >
-                        Оплатить
+                        Выбрать тариф
                       </button>
                     </article>
                   )

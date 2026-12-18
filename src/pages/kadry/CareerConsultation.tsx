@@ -154,9 +154,7 @@ const serviceIcons: Record<string, typeof IconDocPlus> = {
   'personal-brand-promo': IconRoute,
 }
 
-// Расширенное описание «что получаете» — показывается при наведении на
-// карточку услуги. Заполнено только там, где есть готовый текст от клиента;
-// остальные карточки работают как обычно, без всплывающей подсказки.
+// Подтвержденные описания услуг; показываем в карточках, включая touch-экраны.
 const serviceDetails: Record<string, string> = {
   'resume-write': 'Получаете готовое резюме с нуля, которое понятно презентует ваш опыт и выделяет вас среди других кандидатов.',
   'resume-fix': 'Получаете усиленную версию своего резюме, адаптированную под конкретную вакансию или отклик.',
@@ -419,7 +417,7 @@ export default function CareerConsultation({ embedded = false }: { embedded?: bo
                           key={s.id}
                           type="button"
                           onClick={() => toggle(s.id)}
-                          className={`group relative flex flex-col items-start gap-3 rounded-xl border p-4 text-left text-sm transition-colors ${
+                          className={`flex flex-col items-start gap-3 rounded-xl border p-4 text-left text-sm transition-colors ${
                             isSelected ? 'border-ink bg-ink text-white' : 'border-ink/10 bg-white hover:border-ink/30'
                           }`}
                         >
@@ -431,21 +429,15 @@ export default function CareerConsultation({ embedded = false }: { embedded?: bo
                             <ServiceIcon />
                           </span>
                           <span className="font-medium">{s.title}</span>
+                          {detail && <span className={`text-xs leading-relaxed ${isSelected ? 'text-white/75' : 'text-ink/60'}`}>{detail}</span>}
                           <span className="flex w-full items-center justify-between">
-                            <span className={isSelected ? 'text-white/70' : 'text-ink/50'}>{s.price.toLocaleString('ru-RU')} ₽</span>
+                            <span className={isSelected ? 'text-white/80' : 'text-ink/60'}><strong className="text-base font-semibold">{s.price.toLocaleString('ru-RU')} ₽</strong><span className="ml-1 text-xs">за услугу</span></span>
                             <span
-                              className={`flex h-6 w-6 items-center justify-center rounded-full text-xs font-bold ${
-                                isSelected ? 'bg-white text-ink' : 'bg-ink/10 text-ink'
-                              }`}
+                              className={`rounded-full px-3 py-1 text-xs font-semibold ${isSelected ? 'bg-white text-ink' : 'bg-ink/10 text-ink'}`}
                             >
-                              {isSelected ? '✓' : '+'}
+                              {isSelected ? 'Убрать из списка' : 'Выбрать услугу'}
                             </span>
                           </span>
-                          {detail && (
-                            <span className="pointer-events-none absolute inset-x-0 top-full z-20 mt-2 rounded-lg bg-ink p-3 text-xs leading-relaxed text-white opacity-0 shadow-xl transition-opacity duration-200 group-hover:opacity-100">
-                              {detail}
-                            </span>
-                          )}
                         </button>
                       )
                     })}

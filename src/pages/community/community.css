@@ -98,9 +98,9 @@ body:has(.community-page) header :is(.container-page, .container-wide) { max-wid
 /* Membership periods stay equal, 1–6–3; selection never relies on hover. */
 .community-page #join { background: var(--community-night); }
 .community-page .community-tariffs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1rem; margin-top: 2rem; }
-.community-page .community-tariff { display: flex; flex-direction: column; position: relative; min-width: 0; --tariff-inset-x: 1.75rem; --tariff-inset-y: 1.75rem; --frame-inner-radius: var(--community-tariff-control-radius); --frame-border: 1px; --frame-pad-left: var(--tariff-inset-x); --frame-pad-right: var(--tariff-inset-x); --frame-pad-top: var(--tariff-inset-y); --frame-pad-bottom: var(--tariff-inset-y); padding: var(--tariff-inset-y) var(--tariff-inset-x); text-align: center; border: 1px solid #617591; border-radius: var(--frame-radius); background: #263b58; }
+.community-page .community-tariff { display: flex; flex-direction: column; position: relative; min-width: 0; --tariff-inset-x: 1.75rem; --tariff-inset-y: 1.75rem; --frame-inner-radius: var(--community-tariff-control-radius); --frame-border: 1px; --frame-pad-left: var(--tariff-inset-x); --frame-pad-right: var(--tariff-inset-x); --frame-pad-top: var(--tariff-inset-y); --frame-pad-bottom: var(--tariff-inset-y); padding: var(--tariff-inset-y) var(--tariff-inset-x); text-align: left; border: 1px solid #617591; border-radius: var(--frame-radius); background: #263b58; }
 .community-page .community-tariff.is-selected { border-color: #dce7f6; outline: 1px solid #dce7f6; background: #304d76; }
-.community-page .community-tariff-select { display: flex; flex-direction: column; align-items: center; flex: 1; width: 100%; text-align: center; border-radius: 8px; }
+.community-page .community-tariff-select { display: flex; flex-direction: column; align-items: flex-start; flex: 1; width: 100%; text-align: left; border-radius: 8px; }
 .community-page .community-tariff-select:hover { background: transparent; }
 .community-page :is(.community-tariff-period, .community-tariff-price, .community-tariff-billing) { display: block; }
 .community-page .community-tariff-indicator { position: absolute; right: 1.5rem; top: 1.9rem; display: block; width: 1.125rem; height: 1.125rem; border-radius: 50%; border: 1px solid #a1b2ca; }
@@ -222,7 +222,7 @@ body:has(.community-page) header :is(.container-page, .container-wide) { max-wid
 @media (max-width: 639px) {
   .community-page .community-tariffs { grid-template-columns: 1fr; gap: .75rem; }
   .community-page .community-tariff { --tariff-inset-x: 1.25rem; --tariff-inset-y: 1.25rem; }
-  .community-page .community-tariff-select { display: flex; flex-direction: column; align-items: center; }
+  .community-page .community-tariff-select { display: flex; flex-direction: column; align-items: flex-start; }
   .community-page .community-tariff-period { grid-column: 1 / -1; font-size: 1.125rem; }
   .community-page .community-tariff-price { margin-top: .875rem; font-size: 2.25rem; }
   .community-page .community-tariff-billing { font-size: .75rem; }
