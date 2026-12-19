@@ -26,7 +26,7 @@ export function ArticleCard({ a, onSelect }: { a: Article; onSelect?: (slug: str
       {a.image && <img src={a.image} alt="" loading="lazy" className="mb-4 aspect-[16/9] w-full rounded-lg object-cover" />}
       <span className="text-xs font-medium uppercase tracking-wide text-gold">{kindLabel(a.kind)}</span>
       <h3 className="mt-1 font-semibold leading-snug">{a.title}</h3>
-      <div className="mt-auto pt-3 text-xs text-ink/40">{views ?? 0} {pluralRu(views ?? 0, ['просмотр', 'просмотра', 'просмотров'])}</div>
+      <div className="mt-auto pt-3 text-xs text-ink/80">{views ?? 0} {pluralRu(views ?? 0, ['просмотр', 'просмотра', 'просмотров'])}</div>
     </>
   )
   if (onSelect) {
@@ -57,10 +57,10 @@ export function NewsCard({ n }: { n: NewsItem }) {
       {(n.image || n.images?.[0]) && <img src={n.image || n.images?.[0]} alt="" loading="lazy" className="mb-4 aspect-[16/9] w-full rounded-lg object-cover" />}
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
         <span className="rounded-full bg-ink/[0.06] px-2.5 py-1 text-xs font-medium text-ink/70">{n.tag}</span>
-        <span className="text-xs text-ink/40">{n.date}</span>
+        <span className="text-xs text-ink/80">{n.date}</span>
       </div>
       <h3 className="mt-3 font-semibold leading-snug">{n.title}</h3>
-      <div className="mt-auto pt-3 text-xs text-ink/40">{views ?? 0} {pluralRu(views ?? 0, ['просмотр', 'просмотра', 'просмотров'])}</div>
+      <div className="mt-auto pt-3 text-xs text-ink/80">{views ?? 0} {pluralRu(views ?? 0, ['просмотр', 'просмотра', 'просмотров'])}</div>
     </Link>
   )
 }

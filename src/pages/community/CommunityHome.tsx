@@ -30,7 +30,6 @@ import { consentOf } from '../../lib/consent'
 import { goal } from '../../lib/metrika'
 import CommunityIcon from '../../components/CommunityIcon'
 import CommunityStory from '../../components/CommunityStory'
-import CommunityPartners from '../../components/CommunityPartners'
 import './community.css'
 
 const railItems = [
@@ -45,7 +44,6 @@ const railItems = [
   { id: 'achievements', label: 'Наши достижения' },
   { id: 'reviews', label: 'Отзывы' },
   { id: 'founder', label: 'Основатель' },
-  { id: 'partners', label: 'Партнеры' },
   { id: 'faq', label: 'FAQ' },
 ]
 
@@ -661,8 +659,6 @@ export default function CommunityHome() {
           </div>
         </div>
       </section>
-
-      <CommunityPartners />
 
       {/* FAQ */}
       <div id="faq">
