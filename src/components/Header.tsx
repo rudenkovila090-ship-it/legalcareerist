@@ -1,4 +1,5 @@
-import { NavLink } from 'react-router-dom'
+import { useEffect, useRef, useState } from 'react'
+import { NavLink, useLocation } from 'react-router-dom'
 import { useCabinetGreeting } from '../lib/cabinetGreeting'
 
 const nav = [
@@ -27,8 +28,101 @@ function linkClass({ isActive }: { isActive: boolean }) {
 
 export default function Header() {
   const greeting = useCabinetGreeting()
+  const { pathname } = useLocation()
+  const headerRef = useRef<HTMLElement>(null)
+  const hiddenRef = useRef(false)
+  const [hiddenState, setHiddenState] = useState({ pathname: '', hidden: false })
+  const headerHidden = hiddenState.pathname === pathname && hiddenState.hidden
+
+  useEffect(() => {
+    const header = headerRef.current
+    if (!header) return
+    hiddenRef.current = false
+
+    // Не меняем привычную закрепленную навигацию на широком экране и в
+    // кабинетах/экранах входа. Публичная шапка на телефонах и ноутбуках
+    // возвращается по направлению прокрутки.
+    const appRoute = pathname.startsWith('/cabinet') || pathname.startsWith('/account') || pathname.startsWith('/auth') ||
+      pathname.endsWith('/activate') || pathname.endsWith('/success') || pathname.startsWith('/materials/download') ||
+      pathname.startsWith('/materials/thanks')
+    let lastY = Math.max(0, window.scrollY)
+    let direction = 0
+    let distance = 0
+    let frame = 0
+
+    const setHeaderHidden = (hidden: boolean) => {
+      if (hiddenRef.current === hidden) return
+      hiddenRef.current = hidden
+      setHiddenState({ pathname, hidden })
+    }
+
+    const showHeader = () => {
+      setHeaderHidden(false)
+      direction = 0
+      distance = 0
+    }
+
+    const update = () => {
+      frame = 0
+      const y = Math.max(0, window.scrollY) // Safari rubber-band may report negative scroll.
+      const threshold = header.offsetHeight
+      if (appRoute || window.innerWidth >= 1280 || y <= threshold) {
+        showHeader()
+        lastY = y
+        return
+      }
+
+      const delta = y - lastY
+      lastY = y
+      if (Math.abs(delta) < 1) return
+
+      const nextDirection = Math.sign(delta)
+      if (nextDirection !== direction) {
+        direction = nextDirection
+        distance = 0
+      }
+      distance += Math.abs(delta)
+      if (distance >= 12) {
+        setHeaderHidden(nextDirection > 0)
+        distance = 0
+      }
+    }
+
+    const onScroll = () => {
+      if (!frame) frame = window.requestAnimationFrame(update)
+    }
+    const onResize = () => {
+      showHeader()
+      lastY = Math.max(0, window.scrollY)
+      onScroll()
+    }
+    const onFocus = (event: FocusEvent) => {
+      if (header.contains(event.target as Node)) showHeader()
+    }
+    const onPageShow = () => {
+      showHeader()
+      lastY = Math.max(0, window.scrollY)
+    }
+
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('resize', onResize, { passive: true })
+    window.addEventListener('pageshow', onPageShow)
+    header.addEventListener('focusin', onFocus)
+    return () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('resize', onResize)
+      window.removeEventListener('pageshow', onPageShow)
+      header.removeEventListener('focusin', onFocus)
+      if (frame) window.cancelAnimationFrame(frame)
+    }
+  }, [pathname])
+
   return (
-    <header className="sticky top-0 z-40 border-b border-ink/10 bg-white/70 backdrop-blur-xl [transform:translateZ(0)] [will-change:transform]">
+    <header
+      ref={headerRef}
+      className="sticky top-0 z-40 border-b border-ink/10 bg-white/70 backdrop-blur-xl transition-transform duration-200 ease-out motion-reduce:transition-none [will-change:transform]"
+      style={{ transform: headerHidden ? 'translateY(-100%)' : 'translateY(0)', pointerEvents: headerHidden ? 'none' : 'auto', paddingTop: 'env(safe-area-inset-top)' }}
+    >
       <div className={`${greeting ? 'container-wide' : 'container-page'} flex h-16 items-center justify-between gap-4`}>
         <NavLink to="/" className="flex shrink-0 items-center gap-1.5">
           {/* На референсе иконка заметно выше двухстрочного текста — выступает
