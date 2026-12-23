@@ -9,6 +9,7 @@ import crypto from 'node:crypto'
 
 export const PDF_DIR = path.join(import.meta.dirname, '..', 'data', 'material-pdfs')
 export const BUNDLED_PDF_DIR = path.join(import.meta.dirname, '..', 'assets', 'materials')
+const LEAD_MAGNET_PDF_DIR = path.join(import.meta.dirname, 'lead-magnet-pdfs')
 export const MAX_PDF_BYTES = 50 * 1024 * 1024
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,99}$/
 
@@ -32,7 +33,8 @@ export function getMaterialPdf(slug) {
   if (!file) return null
   const uploaded = statPdf(file)
   if (uploaded) return { ...uploaded, bundled: false }
-  const bundled = statPdf(path.join(BUNDLED_PDF_DIR, `${slug}.pdf`))
+  const bundledDir = slug.startsWith('lead-') ? LEAD_MAGNET_PDF_DIR : BUNDLED_PDF_DIR
+  const bundled = statPdf(path.join(bundledDir, `${slug}.pdf`))
   return bundled ? { ...bundled, bundled: true } : null
 }
 

@@ -44,7 +44,7 @@ test('published lead magnets use stable pages and private versioned storage', as
     assert.equal(response.headers.get('content-type'), 'application/pdf')
     assert.match(response.headers.get('content-disposition'), /attachment;.*filename\*=UTF-8/i)
     assert.equal(response.headers.get('x-material-version'), item.version)
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()), readFileSync(path.join(dir, 'assets/materials', `lead-${item.slug}.pdf`)))
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), readFileSync(path.join(dir, 'lib/lead-magnet-pdfs', `lead-${item.slug}.pdf`)))
   }
   const mail = new URL(original[1].serviceUrl)
   assert.equal(mail.pathname, 'recruitmentagency@legalcareerist.ru')
@@ -80,7 +80,7 @@ test('published lead magnets use stable pages and private versioned storage', as
   const response = await fetch(base + '/api/lead-magnets/recruitment/download')
   assert.notEqual(response.headers.get('x-material-version'), item.version)
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), replacement)
-  rmSync(path.join(dir, 'assets/materials/lead-community.pdf'))
+  rmSync(path.join(dir, 'lib/lead-magnet-pdfs/lead-community.pdf'))
   assert.equal((await fetch(base + '/api/lead-magnets/community/download')).status, 404)
   assert.equal((await list()).find(entry => entry.id === 'lm_com_01').version, null)
   assert.equal((await fetch(base + '/api/lead-magnets/unknown/download')).status, 404)
