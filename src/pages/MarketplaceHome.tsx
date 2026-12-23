@@ -5,6 +5,7 @@ import PageHero from '../components/PageHero'
 import { materials } from '../data/materials'
 import { materialKindLabel } from '../lib/materialLabels'
 import { inDevelopmentLast, isFreeMaterial, paidFirst } from '../lib/materialOrder'
+import { fetchLeadMagnets, leadMagnetPath, type LeadMagnet } from '../lib/leadMagnets'
 import { useDocumentTitle } from '../lib/useDocumentTitle'
 import { MARKETPLACE_DIRECTIONS, type MaterialItem, type MaterialKind, type MarketplaceDirection } from '../types'
 import MarketplaceFooter from './MarketplaceFooter'
@@ -82,12 +83,31 @@ function CollapsibleCheckboxFilter<T extends string>({
   )
 }
 
-function ProductCard({ m }: { m: MaterialItem }) {
+type MarketplaceMaterial = MaterialItem & { leadMagnet?: true }
+
+function asMarketplaceMaterial(item: LeadMagnet): MarketplaceMaterial {
+  return {
+    id: item.id,
+    slug: item.slug,
+    title: item.title,
+    cover: item.cover,
+    kind: item.product === 'community' ? 'guide' : 'checklist',
+    direction: item.product === 'community' ? ['career', 'personal_brand'] : ['career'],
+    specialization: [],
+    industry: [],
+    price: 0,
+    description: item.summary,
+    forWhom: item.audience,
+    leadMagnet: true,
+  }
+}
+
+function ProductCard({ m }: { m: MarketplaceMaterial }) {
   const total = combineRating(m, useMaterialRatings()[m.slug])
   const free = isFreeMaterial(m)
   const fromPrice = m.sale ? Math.min(...Object.values(m.sale).filter((v): v is number => v !== undefined)) : m.price
   return (
-    <Link to={`/materials/${m.slug}`} className="glass flex flex-col overflow-hidden rounded-xl">
+    <Link to={m.leadMagnet ? leadMagnetPath(m.slug) : `/materials/${m.slug}`} className="glass flex flex-col overflow-hidden rounded-xl">
       {m.cover ? <MaterialCover material={m} className="rounded-b-none" /> : <div className="flex h-32 items-center justify-center bg-gradient-to-br from-ink to-gold text-white">
         <span className="text-xs font-semibold uppercase tracking-wide opacity-80">{materialKindLabel[m.kind]}</span>
       </div>}
@@ -131,6 +151,18 @@ function ProductCard({ m }: { m: MaterialItem }) {
 
 export default function MarketplaceHome() {
   useDocumentTitle('Юридический маркетплейс')
+  const [freeMaterials, setFreeMaterials] = useState<MarketplaceMaterial[]>([])
+  const [freeMaterialsError, setFreeMaterialsError] = useState(false)
+  const [loadAttempt, setLoadAttempt] = useState(0)
+
+  useEffect(() => {
+    const request = new AbortController()
+    fetchLeadMagnets(request.signal)
+      .then(items => setFreeMaterials(items.map(asMarketplaceMaterial)))
+      .catch(() => { if (!request.signal.aborted) setFreeMaterialsError(true) })
+    return () => request.abort()
+  }, [loadAttempt])
+
   const [category, setCategory] = useState<Set<MaterialKind>>(new Set())
   const [directions, setDirections] = useState<Set<MarketplaceDirection>>(new Set())
   const [priceFrom, setPriceFrom] = useState('')
@@ -168,7 +200,7 @@ export default function MarketplaceHome() {
     const from = Number(priceFrom) || 0
     // «До 0» — это фильтр «только бесплатные», а не «без ограничения»: бесконечность только когда поле пустое.
     const to = priceTo === '' ? Infinity : Number(priceTo)
-    const list = materials.filter((m) => {
+    const list = [...materials, ...freeMaterials].filter((m) => {
       if (category.size > 0 && !category.has(m.kind)) return false
       if (directions.size > 0 && !m.direction.some((d) => directions.has(d))) return false
       if (m.price < from || m.price > to) return false
@@ -179,13 +211,10 @@ export default function MarketplaceHome() {
     if (sort === 'price_desc') return inDevelopmentLast([...list].sort((a, b) => b.price - a.price))
     // «Популярное» — это порядок каталога по умолчанию: платные материалы сверху, затем бесплатные, внизу — «в разработке»; внутри групп по числу покупок.
     return paidFirst([...list].sort((a, b) => (b.purchases ?? 0) - (a.purchases ?? 0)))
-  }, [category, directions, priceFrom, priceTo, sort])
+  }, [category, directions, priceFrom, priceTo, sort, freeMaterials])
 
   return (
     <div>
-      <div className="container-page pt-5">
-        <Link to="/materials/free" className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4">Бесплатные материалы без регистрации</Link>
-      </div>
       <PageHero
         eyebrow="Карьерный Юрист"
         title="Юридический маркетплейс"
@@ -248,6 +277,10 @@ export default function MarketplaceHome() {
               </div>
             </div>
 
+            {freeMaterialsError && <p role="status" className="mb-4 text-sm text-ink/75">
+              Часть материалов не загрузилась.{' '}
+              <button type="button" className="underline" onClick={() => { setFreeMaterialsError(false); setLoadAttempt(n => n + 1) }}>Повторить</button>
+            </p>}
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {filtered.map((m) => <ProductCard key={m.id} m={m} />)}
               {filtered.length === 0 && <p className="text-ink/50">По заданным фильтрам материалов не найдено.</p>}

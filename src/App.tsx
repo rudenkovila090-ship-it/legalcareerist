@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import Layout from './components/Layout'
 import CookieBanner from './components/CookieBanner'
 import MetrikaTracker from './components/MetrikaTracker'
@@ -51,6 +51,11 @@ const News = lazy(() => import('./pages/News'))
 const NewsDetail = lazy(() => import('./pages/NewsDetail'))
 const Documents = lazy(() => import('./pages/Documents'))
 const NotFound = lazy(() => import('./pages/NotFound'))
+
+function FreeCatalogRedirect() {
+  const { search } = useLocation()
+  return <Navigate to={{ pathname: '/marketplace', search }} replace />
+}
 
 export default function App() {
   return (
@@ -109,7 +114,7 @@ export default function App() {
               }
             />
             <Route path="/events/materials" element={<Materials />} />
-            <Route path="/materials/free" element={<FreeMaterials />} />
+            <Route path="/materials/free" element={<FreeCatalogRedirect />} />
             <Route path="/materials/free/:slug" element={<FreeMaterials />} />
             <Route path="/materials/thanks" element={<MaterialThanks />} />
             <Route path="/materials/download" element={<MaterialDownload />} />

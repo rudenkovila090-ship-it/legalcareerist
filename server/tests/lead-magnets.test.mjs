@@ -30,6 +30,9 @@ test('published lead magnets use stable pages and private versioned storage', as
   t.after(() => new Promise(resolve => { server.closeAllConnections(); server.close(resolve) }))
   const base = `http://127.0.0.1:${server.address().port}`
   const list = async () => (await (await fetch(base + '/api/lead-magnets')).json()).materials
+  const previousCatalog = await fetch(base + '/materials/free?utm_source=test', { redirect: 'manual' })
+  assert.equal(previousCatalog.status, 301)
+  assert.equal(previousCatalog.headers.get('location'), '/marketplace?utm_source=test')
   const original = await list()
   assert.deepEqual(original.map(item => item.id), ['lm_rec_01', 'lm_vac_01', 'lm_con_01', 'lm_com_01'])
   for (const item of original) {

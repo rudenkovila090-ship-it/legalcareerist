@@ -30,7 +30,6 @@ const staticPaths = [
   '/community/documents',
   '/news',
   '/marketplace',
-  '/materials/free',
   '/marketplace/contacts',
   '/blog',
   '/legal',

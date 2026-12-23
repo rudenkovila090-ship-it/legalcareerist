@@ -115,13 +115,12 @@ function fileVersion(item) {
 
 const pathPrefix = '/materials/free'
 const siteUrl = 'https://legalcareerist.ru'
-const indexTitle = 'Бесплатные материалы для юристов и работодателей'
-const indexDescription = 'Четыре практических PDF: подбор юриста, описание вакансии, поиск работы и профессиональные связи.'
 const escapeHtml = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char])
 
-export function renderLeadMagnetHead(template, item, missing = false) {
-  const title = `${item?.title ?? (missing ? 'Материал недоступен' : indexTitle)} — Карьерный Юрист`
-  const description = item?.summary ?? (missing ? 'Материал недоступен.' : indexDescription)
+export function renderLeadMagnetHead(template, item) {
+  const missing = !item
+  const title = `${item?.title ?? 'Материал недоступен'} — Карьерный Юрист`
+  const description = item?.summary ?? 'Материал недоступен.'
   const url = siteUrl + pathPrefix + (item ? `/${item.slug}` : '')
   const meta = [
     `<title>${escapeHtml(title)}</title>`,
@@ -158,14 +157,18 @@ export function registerLeadMagnets(app, { indexFile = process.env.LEAD_MAGNET_I
     }))
     res.json({ materials })
   })
+  app.get(pathPrefix, (req, res) => {
+    const search = req.originalUrl.indexOf('?')
+    res.redirect(301, '/marketplace' + (search === -1 ? '' : req.originalUrl.slice(search)))
+  })
   if (indexFile) {
-    app.get([pathPrefix, pathPrefix + '/:slug'], (req, res) => {
-      const item = req.params.slug ? getLeadMagnet(req.params.slug) : null
-      const missing = !!req.params.slug && item?.status !== 'published'
+    app.get(pathPrefix + '/:slug', (req, res) => {
+      const item = getLeadMagnet(req.params.slug)
+      const missing = item?.status !== 'published'
       const template = fs.readFileSync(indexFile, 'utf8')
       res.set('Cache-Control', 'no-store')
       if (missing) res.set('X-Robots-Tag', 'noindex')
-      res.status(missing ? 404 : 200).type('html').send(renderLeadMagnetHead(template, missing ? null : item, missing))
+      res.status(missing ? 404 : 200).type('html').send(renderLeadMagnetHead(template, missing ? null : item))
     })
   }
   app.get(prefix + '/:slug/cover', (req, res, next) => {

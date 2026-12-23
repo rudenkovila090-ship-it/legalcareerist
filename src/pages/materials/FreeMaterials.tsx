@@ -3,25 +3,17 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { getCookieChoice, goal, subscribeCookies } from '../../lib/metrika'
 import { isTestTraffic, leadMagnetUtm } from '../../lib/utm'
 import { useDocumentTitle } from '../../lib/useDocumentTitle'
+import { fetchLeadMagnets, leadMagnetPath, type LeadMagnet } from '../../lib/leadMagnets'
 import { useNoindex } from '../../lib/pageMeta'
 import { useSocialMeta } from '../../lib/useSocialMeta'
 
-const base = '/materials/free'
-const indexTitle = 'Бесплатные материалы для юристов и работодателей'
-const indexDescription = 'Четыре практических PDF: подбор юриста, описание вакансии, поиск работы и профессиональные связи.'
 const action = 'inline-flex min-h-12 items-center justify-center rounded-full px-6 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-4'
 
-type Material = {
-  id: string; slug: string; product: string; title: string; filename: string; summary: string
-  description: string; audience: string; benefit: string; serviceLabel: string; serviceUrl: string
-  version: string | null; cover: string
-}
-
-function Cover({ material }: { material: Material }) {
+function Cover({ material }: { material: LeadMagnet }) {
   return <img src={material.cover} alt={`Обложка: ${material.title}`} loading="lazy" width={594} height={840} className="mx-auto aspect-[594/840] w-full max-w-[19rem] rounded-lg border border-ink/15 bg-white object-contain" />
 }
 
-function Detail({ material }: { material: Material }) {
+function Detail({ material }: { material: LeadMagnet }) {
   const { search, key } = useLocation()
   const cookie = useSyncExternalStore(subscribeCookies, getCookieChoice, () => null)
   const counted = useRef('')
@@ -98,46 +90,28 @@ function Detail({ material }: { material: Material }) {
 
 export default function FreeMaterials() {
   const { slug } = useParams()
-  const [materials, setMaterials] = useState<Material[] | null>(null)
+  const [materials, setMaterials] = useState<LeadMagnet[] | null>(null)
   const [error, setError] = useState(false)
   const [attempt, setAttempt] = useState(0)
   useEffect(() => {
     const request = new AbortController()
-    fetch('/api/lead-magnets', { signal: request.signal })
-      .then(async response => {
-        if (!response.ok) throw Error('load')
-        const data = await response.json() as { materials: Material[] }
-        setMaterials(data.materials)
-        setError(false)
-      })
+    fetchLeadMagnets(request.signal).then(items => setMaterials(items))
       .catch(() => { if (!request.signal.aborted) setError(true) })
     return () => request.abort()
   }, [attempt])
   const material = materials?.find(item => item.slug === slug)
   const missing = !!slug && !!materials && !material
-  const title = material?.title ?? (missing ? 'Материал недоступен' : indexTitle)
+  const title = material?.title ?? (missing ? 'Материал недоступен' : 'Бесплатный материал')
   useDocumentTitle(title)
-  useSocialMeta({ title, description: material?.summary ?? indexDescription, path: slug ? `${base}/${slug}` : base, image: material?.cover })
+  useSocialMeta({ title, description: material?.summary, path: slug ? leadMagnetPath(slug) : undefined, image: material?.cover })
   useNoindex(!!slug && !material)
   return (
     <div className="container-page min-h-[50vh] py-8 sm:py-12" style={{ fontFamily: 'Arial, sans-serif' }}>
-      {slug && <Link to={base} className="mb-6 inline-flex min-h-11 items-center text-sm font-semibold text-ink underline underline-offset-4">Все бесплатные материалы</Link>}
+      <Link to="/marketplace" className="mb-6 inline-flex min-h-11 items-center text-sm font-semibold text-ink underline underline-offset-4">К каталогу материалов</Link>
       {error ? <div role="alert"><h1 className="text-2xl font-bold">Не удалось загрузить материалы</h1><button type="button" className={`${action} btn-accent mt-4`} onClick={() => { setError(false); setAttempt(n => n + 1) }}>Повторить</button></div>
         : !materials ? <p role="status">Загружаем материалы…</p>
-        : missing ? <h1 className="text-2xl font-bold">Материал недоступен</h1>
         : material ? <Detail key={material.id} material={material} />
-        : <>
-          <h1 className="max-w-3xl text-3xl font-bold leading-tight sm:text-4xl">{indexTitle}</h1>
-          <p className="mt-3 max-w-prose text-ink/80">{indexDescription}</p>
-          {materials.length === 0 && <p className="mt-8">Материалов пока нет.</p>}
-          <ul className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            {materials.map(item => <li key={item.id} className="min-w-0">
-              <Link to={`${base}/${item.slug}`} className="flex h-full flex-col gap-3 rounded-2xl border border-ink/15 p-4 hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-4">
-                <Cover material={item} /><h2 className="text-lg font-bold">{item.title}</h2><p className="text-sm leading-relaxed text-ink/80">{item.summary}</p>
-              </Link>
-            </li>)}
-          </ul>
-        </>}
+        : <h1 className="text-2xl font-bold">Материал недоступен</h1>}
     </div>
   )
 }
