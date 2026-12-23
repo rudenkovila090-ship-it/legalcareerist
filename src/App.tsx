@@ -23,6 +23,7 @@ const EventDetail = lazy(() => import('./pages/events/EventDetail'))
 const EventPhotos = lazy(() => import('./pages/events/EventPhotos'))
 const Materials = lazy(() => import('./pages/events/Materials'))
 const MaterialDetail = lazy(() => import('./pages/events/MaterialDetail'))
+const FreeMaterials = lazy(() => import('./pages/materials/FreeMaterials'))
 const MaterialThanks = lazy(() => import('./pages/materials/MaterialThanks'))
 const MaterialDownload = lazy(() => import('./pages/materials/MaterialDownload'))
 const AccountGate = lazy(() => import('./pages/account/AccountGate'))
@@ -108,6 +109,8 @@ export default function App() {
               }
             />
             <Route path="/events/materials" element={<Materials />} />
+            <Route path="/materials/free" element={<FreeMaterials />} />
+            <Route path="/materials/free/:slug" element={<FreeMaterials />} />
             <Route path="/materials/thanks" element={<MaterialThanks />} />
             <Route path="/materials/download" element={<MaterialDownload />} />
             <Route path="/materials/cabinet" element={<MaterialThanks />} />

@@ -20,7 +20,7 @@ const SITE_URL = 'https://legalcareerist.ru'
  * дозагружают og-теги по клику. Настоящие превью «в лоб» для краулеров —
  * это server-side rendering или pre-render для ботов, отдельная задача.
  */
-export function useSocialMeta(opts: { title?: string; description?: string; path?: string }) {
+export function useSocialMeta(opts: { title?: string; description?: string; path?: string; image?: string }) {
   const description = opts.description?.replace(/\s+/g, ' ').trim() || undefined
   useMetaDescription(description)
   useEffect(() => {
@@ -38,16 +38,30 @@ export function useSocialMeta(opts: { title?: string; description?: string; path
       entries.push(['meta[property="og:url"]', url])
     }
 
-    const previous: { el: Element; value: string }[] = []
+    if (opts.image) entries.push(['meta[property="og:image"]', `${SITE_URL}${opts.image}`], ['meta[name="twitter:image"]', `${SITE_URL}${opts.image}`])
+
+    const previous: { el: Element; value: string | null }[] = []
     for (const [selector, value] of entries) {
-      const el = document.querySelector(selector)
-      if (!el) continue
-      previous.push({ el, value: el.getAttribute('content') ?? '' })
+      let el = document.querySelector(selector)
+      if (!el) {
+        const attribute = selector.includes('property=') ? 'property' : 'name'
+        const key = selector.split('"')[1]
+        if (!key) continue
+        el = document.createElement('meta')
+        el.setAttribute(attribute, key)
+        document.head.appendChild(el)
+        previous.push({ el, value: null })
+      } else {
+        previous.push({ el, value: el.getAttribute('content') ?? '' })
+      }
       el.setAttribute('content', value)
     }
 
     return () => {
-      for (const { el, value } of previous) el.setAttribute('content', value)
+      for (const { el, value } of previous) {
+        if (value === null) el.remove()
+        else el.setAttribute('content', value)
+      }
     }
-  }, [opts.title, description, opts.path])
+  }, [opts.title, description, opts.path, opts.image])
 }

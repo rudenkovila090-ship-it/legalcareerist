@@ -183,6 +183,9 @@ export default function MarketplaceHome() {
 
   return (
     <div>
+      <div className="container-page pt-5">
+        <Link to="/materials/free" className="inline-flex min-h-11 items-center font-semibold text-ink underline underline-offset-4">Бесплатные материалы без регистрации</Link>
+      </div>
       <PageHero
         eyebrow="Карьерный Юрист"
         title="Юридический маркетплейс"

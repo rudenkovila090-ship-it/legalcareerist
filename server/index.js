@@ -88,6 +88,7 @@ import { createEventGiftRoster, rosterStartToken } from './lib/eventGiftRoster.j
 import { giftStartCode, normalizeGiftCode, resolveEventGiftPayment } from './lib/eventGiftPolicy.js'
 import { setMaterialFile } from './lib/materialFiles.js'
 import { getMaterialPdf } from './lib/materialPdfs.js'
+import { registerLeadMagnets } from './lib/leadMagnets.js'
 import { registerAdminMaterials } from './lib/adminMaterials.js'
 import { issueMaterialLink, resolveMaterialLink, looksLikeLinkToken } from './lib/materialLinks.js'
 import { composeMaterialMail, formatMoscowDateTime as formatMskDateTime, LINK_DAYS } from './lib/materialMail.js'
@@ -1264,6 +1265,7 @@ function requireAccount(req, res) {
   return cfg
 }
 
+registerLeadMagnets(app)
 registerAdminMaterials(app, { requireOwner: (req, res) => {
   const owner = requireAccount(req, res)
   if (!owner) return null

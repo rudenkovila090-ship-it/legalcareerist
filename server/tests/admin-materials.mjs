@@ -41,7 +41,7 @@ try {
   check('initial upload rejects a different revision', () => { assert.equal(r.status, 400); assert.equal(r.data.error, 'wrong_version'); assert.equal(getMaterialPdf(slug), null) })
   saveMaterialPdf(slug, old)
   r = await request()
-  check('owner sees three products without public file paths', () => { assert.equal(r.status, 200); assert.equal(r.data.materials.length, 3); assert.equal(JSON.stringify(r.data).includes(temp), false) })
+  check('owner sees three products without public file paths', () => { assert.equal(r.status, 200); assert.equal(r.data.materials.filter(item => !item.leadMagnet).length, 3); assert.equal(JSON.stringify(r.data).includes(temp), false) })
   r = await begin(current); const id = r.data.id
   check('owner can start an upload', () => assert.equal(r.status, 201))
   r = await request(`/${slug}/uploads/${id}?offset=1`, { method: 'PUT', raw: true, body: current.subarray(0, 262144) })

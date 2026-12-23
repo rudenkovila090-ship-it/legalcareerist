@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { saveFirstAttribution } from '../lib/utm'
 import { useLocation } from 'react-router-dom'
 import { clearMetrikaCookies, getCookieChoice, isExcludedPath, clickGoalName, goal, metrikaStarted, safeUrl, startMetrika, subscribeCookies, trackHit } from '../lib/metrika'
 
@@ -21,6 +22,7 @@ export default function MetrikaTracker() {
       last.current = null
       return
     }
+    saveFirstAttribution(search)
     const current = safeUrl(window.location.href)
     if (last.current === null) {
       // Первый просмотр после согласия учтёт сам счётчик при запуске (кроме закрытых разделов).

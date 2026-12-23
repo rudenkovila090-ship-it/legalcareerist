@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
+import LeadMagnetSettings, { type LeadMagnet } from './LeadMagnetSettings'
 import { api, getToken } from '../../lib/cabinet'
 
 type Version = { sha256: string; name?: string; bytes: number; at: number }
-type Material = { slug: string; title: string; price: number; current: Version | null; versions: Version[] }
+type Material = { slug: string; title: string; price: number; leadMagnet?: LeadMagnet; current: Version | null; versions: Version[] }
 const size = (bytes: number) => `${(bytes / 1048576).toFixed(1)} МБ`
 const date = (at: number) => new Date(at).toLocaleString('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
 const messages: Record<string, string> = {
@@ -73,7 +74,7 @@ export default function MaterialManager() {
       if (!completed.ok) throw Error(completed.error)
       uploadId = ''
       setFiles(f => ({ ...f, [material.slug]: undefined }))
-      setNotice(n => ({ ...n, [material.slug]: { text: 'PDF загружен и проверен. Теперь сайт может выдавать его после оплаты.', ok: true } }))
+      setNotice(n => ({ ...n, [material.slug]: { text: material.leadMagnet ? 'PDF загружен и готов к выдаче на странице опубликованного материала.' : 'PDF загружен и проверен. Теперь сайт может выдавать его после оплаты.', ok: true } }))
       await load()
     } catch (error) {
       setNotice(n => ({ ...n, [material.slug]: { text: message(error instanceof Error ? error.message : 'network'), ok: false } }))
@@ -93,7 +94,7 @@ export default function MaterialManager() {
   return (
     <div>
       <h1 className="text-2xl font-semibold tracking-tight">Материалы сайта</h1>
-      <p className="mt-2 max-w-2xl text-sm text-ink/65">Выберите PDF на компьютере и нажмите «Загрузить». Файл будет храниться на сервере. Покупатели получают личную ссылку после оплаты.</p>
+      <p className="mt-2 max-w-2xl text-sm text-ink/65">Выберите PDF на компьютере и нажмите «Загрузить». Файл будет храниться на сервере. Покупатели получают личную ссылку после оплаты. Лид-магниты скачиваются со страницы опубликованного материала.</p>
       <p className="mt-2 text-sm text-ink/65">Копии загруженных версий сохраняются на сервере. Управлять файлами можете только вы.</p>
       {loadError && <div data-frame role="alert" className="mt-5 rounded-frame bg-red-50 p-4 text-sm text-red-800">{loadError} <button type="button" onClick={() => void load()} className="underline">Обновить статус</button></div>}
       {!materials && !loadError && <p className="mt-6 text-sm text-ink/60">Проверяем материалы…</p>}
@@ -101,7 +102,7 @@ export default function MaterialManager() {
         {materials?.map(material => (
           <section data-frame key={material.slug} className="glass rounded-frame p-5">
             <h2 className="text-lg font-semibold">{material.title}</h2>
-            <p className="mt-1 text-sm text-ink/60">{material.price} ₽</p>
+            <p className="mt-1 text-sm text-ink/60">{material.leadMagnet ? 'Лид-магнит' : `${material.price} ₽`}</p>
             <p className={`mt-3 text-sm font-medium ${material.current ? 'text-emerald-700' : 'text-amber-800'}`}>
               {material.current ? `PDF на сервере · ${size(material.current.bytes)} · ${date(material.current.at)} мск` : 'PDF пока не загружен'}
             </p>
@@ -115,6 +116,7 @@ export default function MaterialManager() {
             </button>
             {busy === material.slug && <progress aria-label="Передача PDF" value={progress} max={100} className="mt-3 block w-full" />}
             {notice[material.slug]?.text && <p role={notice[material.slug].ok ? 'status' : 'alert'} className={`mt-3 text-sm ${notice[material.slug].ok ? 'text-emerald-700' : 'text-red-700'}`}>{notice[material.slug].text}</p>}
+            {material.leadMagnet && <LeadMagnetSettings material={material.leadMagnet} onSaved={load} />}
             {material.versions.length > 0 && <details className="mt-4 text-sm">
               <summary className="cursor-pointer font-medium">Сохраненные версии</summary>
               <ul className="mt-3 space-y-2">

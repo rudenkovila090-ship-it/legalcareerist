@@ -1,3 +1,5 @@
+import { isTestTraffic } from './utm'
+
 // Яндекс Метрика (счётчик 113667773). Загружается только после согласия посетителя на cookie (баннер: src/components/CookieBanner.tsx),
 // отправку просмотров при переходах по сайту делает src/components/MetrikaTracker.tsx.
 // Отличия от кода из кабинета Метрики: вебвизор включён, но только после согласия посетителя, а то, что люди вводят в поля, и
@@ -86,7 +88,7 @@ export const metrikaStarted = () => started
  * тогда первый просмотр отправит трекер при переходе на обычную страницу.
  */
 export function startMetrika(hit: boolean) {
-  if (started) return
+  if (started || isTestTraffic()) return
   started = true
   const win = w()
   win[`disableYaCounter${METRIKA_ID}`] = false
@@ -128,6 +130,8 @@ function referrerForMetrika() {
 
 /** Просмотр страницы при переходе внутри сайта. */
 export function trackHit(url: string, referer: string) {
+  if (isTestTraffic()) return
+  if (!started) { startMetrika(true); return }
   w().ym?.(METRIKA_ID, 'hit', url, { title: document.title, referer })
 }
 
@@ -141,7 +145,7 @@ export type GoalParams = Record<string, string | number | boolean>
  */
 export function goal(name: string, params?: GoalParams, callback?: () => void): boolean {
   const ym = w().ym
-  if (!started || typeof ym !== 'function') {
+  if (getCookieChoice() !== 'accepted' || isTestTraffic() || !started || typeof ym !== 'function') {
     callback?.()
     return false
   }

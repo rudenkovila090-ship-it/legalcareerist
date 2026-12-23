@@ -6,6 +6,10 @@ import express from 'express'
 import { MATERIALS } from './prodamus.js'
 import { getMaterialPdf, saveMaterialPdf, MAX_PDF_BYTES } from './materialPdfs.js'
 
+import { getLeadMagnetByStorageSlug, getLeadMagnets, saveLeadCover, updateLeadMagnet } from './leadMagnets.js'
+
+const known = slug => Object.hasOwn(MATERIALS, slug) || getLeadMagnetByStorageSlug(slug)
+
 const DATA = path.join(import.meta.dirname, '..', 'data')
 const STAGING = path.join(DATA, 'material-upload-staging')
 const HISTORY = path.join(DATA, 'material-pdf-versions')
@@ -71,7 +75,7 @@ function cleanup() {
   }
 }
 function session(slug, id, login) {
-  if (!Object.hasOwn(MATERIALS, slug) || !idOk(id)) fail('upload_not_found', 404)
+  if (!known(slug) || !idOk(id)) fail('upload_not_found', 404)
   const dir = path.join(STAGING, id), file = path.join(dir, 'session.json')
   if (!fs.existsSync(file)) fail('upload_not_found', 404)
   const meta = readJson(file)
@@ -89,15 +93,22 @@ export function registerAdminMaterials(app, { requireOwner }) {
     }
   }
   app.get(prefix, handle((_req, res) => {
-    const materials = Object.entries(MATERIALS).map(([slug, material]) => {
+    const entries = [...Object.entries(MATERIALS), ...getLeadMagnets().map(item => [item.storageSlug, { title: item.title, price: 0, leadMagnet: item }])]
+    const materials = entries.map(([slug, material]) => {
       const current = getMaterialPdf(slug)
-      return { slug, title: material.title, price: material.price, current: current ? { bytes: current.size, at: current.at, sha256: hash(fs.readFileSync(current.path)) } : null, versions: history(slug) }
+      return { slug, title: material.title, price: material.price, leadMagnet: material.leadMagnet, current: current ? { bytes: current.size, at: current.at, sha256: hash(fs.readFileSync(current.path)) } : null, versions: history(slug) }
     })
     res.set('Cache-Control', 'no-store').json({ ok: true, materials, maxBytes: MAX_PDF_BYTES, chunkBytes: 256 * 1024 })
   }))
+  app.put(prefix + '/lead-magnets/:slug/cover', express.raw({ type: 'image/jpeg', limit: CHUNK }), handle((req, res) => {
+    res.json({ ok: true, material: saveLeadCover(req.params.slug, req.body) })
+  }))
+  app.put(prefix + '/lead-magnets/:slug', handle((req, res) => {
+    res.json({ ok: true, material: updateLeadMagnet(req.params.slug, req.body) })
+  }))
   app.post(prefix + '/:slug/uploads', handle((req, res) => {
     const slug = req.params.slug, size = Number(req.body?.size), sha256 = req.body?.sha256
-    if (!Object.hasOwn(MATERIALS, slug)) fail('unknown_material', 404)
+    if (!known(slug)) fail('unknown_material', 404)
     if (!Number.isSafeInteger(size) || size < 8 || size > MAX_PDF_BYTES || !shaOk(sha256)) fail('invalid_file')
     if (!getMaterialPdf(slug) && initialVersions[slug] && sha256 !== initialVersions[slug]) fail('wrong_version')
     mkdir(STAGING); cleanup()
@@ -137,7 +148,7 @@ export function registerAdminMaterials(app, { requireOwner }) {
   }))
   app.post(prefix + '/:slug/restore', handle((req, res) => {
     const slug = req.params.slug, sha256 = req.body?.sha256
-    if (!Object.hasOwn(MATERIALS, slug) || !shaOk(sha256)) fail('version_not_found', 404)
+    if (!known(slug) || !shaOk(sha256)) fail('version_not_found', 404)
     const file = path.join(HISTORY, slug, sha256 + '.pdf')
     if (!fs.existsSync(file)) fail('version_not_found', 404)
     const bytes = fs.readFileSync(file)

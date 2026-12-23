@@ -37,3 +37,35 @@ export function getUtm(): Utm | undefined {
     return undefined
   }
 }
+
+const FIRST_KEY = 'ky_utm_first'
+const ATTRIBUTION_FIELDS = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'] as const
+
+export function leadMagnetUtm(search: string): Utm {
+  const query = new URLSearchParams(search)
+  const stored = getUtm()
+  const explicit = ATTRIBUTION_FIELDS.some(field => query.has(field))
+  const values: Utm = {}
+  for (const field of ATTRIBUTION_FIELDS) {
+    const value = (explicit ? query.get(field) : stored?.[field])?.trim().toLowerCase()
+    if (value && /^[a-z0-9_-]{1,80}$/.test(value)) values[field] = value
+  }
+  return values
+}
+
+export function saveFirstAttribution(search: string) {
+  try {
+    const source = leadMagnetUtm(search)
+    if (!source.utm_source || source.utm_source === 'test') return
+    const saved = JSON.parse(localStorage.getItem(FIRST_KEY) ?? 'null') as { at: number } | null
+    if (saved?.at && Date.now() - saved.at < TTL_MS) return
+    localStorage.setItem(FIRST_KEY, JSON.stringify({ ...source, at: Date.now() }))
+  } catch {
+    // Site navigation still works when local storage is unavailable.
+  }
+}
+
+export function isTestTraffic() {
+  const source = new URLSearchParams(window.location.search).get('utm_source')?.trim().toLowerCase()
+  return source === 'test' || (!source && getUtm()?.utm_source === 'test')
+}
