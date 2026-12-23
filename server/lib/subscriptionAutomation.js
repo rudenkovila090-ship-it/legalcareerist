@@ -3,6 +3,7 @@ import {normalizeCommunityUsername as nick} from './communityInvite.js'
 import {paidUntil,hasAccess,accessUntil} from './subscriptionAccess.js'
 import {protectedByOtherCard} from './accessExpiry.js'
 import {PERMANENT_MEMBER_IDS} from './subscriptionAutomationPolicy.js'
+import {expiredRosterGrant} from './communityAccessPolicy.js'
 const time=v=>{const s=String(v||'');return Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)?s.replace(' ','T')+'+03:00':s)}
 export const paymentOrder=b=>String(b.order_id||'')||(b.subscription?.profile_id&&b.subscription?.payment_num?`sub:${b.subscription.id}:${b.subscription.profile_id}:${b.subscription.payment_num}`:'')
 const amount=b=>Number(b.sum??b.subscription?.cost)
@@ -20,7 +21,7 @@ function belongs(b,j){
 function rowMatches(b,p){const k=paymentOrder(b);return !p.estimated&&Number(p.at)===time(b.date)&&Number(p.amount)===amount(b)&&String(p.subscriptionId||'')===String(b.subscription.id)&&(k?p.orderKey===k:!p.orderKey)}
 export function removalProblem(join,joins,records,now=Date.now()){
  if(!join?.tgUserId)return'telegram_id_unknown'
- if(PERMANENT_MEMBER_IDS.includes(String(join.tgUserId))||join.lifetime||join.ownerAccess?.active)return'owner_protected'
+ if(PERMANENT_MEMBER_IDS.includes(String(join.tgUserId))||join.lifetime||(join.ownerAccess?.active&&!expiredRosterGrant(join,now)))return'owner_protected'
  if(hasAccess(join,now)||protectedByOtherCard(join,joins,now))return'active_access'
  const due=paidUntil(join)
  if(!due)return'paid_date_unknown'

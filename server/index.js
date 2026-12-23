@@ -1,5 +1,6 @@
 import { inspectAutomationPlan, recoverTargetedSignedEvents, completeResidentFollowup, createOwnerPaymentReminderDelivery } from './lib/communityCompletion.js'
 import { automationState, PERMANENT_MEMBER_IDS } from './lib/subscriptionAutomationPolicy.js'
+import { expiredRosterGrant } from './lib/communityAccessPolicy.js'
 import { acceptedPayments, removalProblem, createAutomationReconciliation, createClosureDelivery, createFailureDelivery } from './lib/subscriptionAutomation.js'
 import { rescueCommunityAccess, createPaymentAdminDelivery, voluntaryDeparture, bindOwnerAccess } from './lib/communityAccessRescue.js'
 import { completeSvetikPayment, completeWebsiteCheckout } from './lib/communityPaymentCompletion.js'
@@ -4887,7 +4888,7 @@ async function kickAndNotify(join) {
   if (communityMaintenanceRunning) return false
   const current = getJoin(join.token)
   if (current?.tgUserId && ownerDeadline.protectsFromGeneric(current.tgUserId)) return false
-  if (!automationState().enabled || current?.ownerAccess?.active || PERMANENT_MEMBER_IDS.includes(String(current?.tgUserId))) return false
+  if (!automationState().enabled || (current?.ownerAccess?.active && !expiredRosterGrant(current)) || PERMANENT_MEMBER_IDS.includes(String(current?.tgUserId))) return false
   const reconciled=await synchronizeSubscriptionPayments()
   if(!reconciled.ok){await reviewAutomationProblem(current,reconciled.reason);return false}
   let problem

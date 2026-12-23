@@ -2,6 +2,7 @@ import {createJsonStore} from './jsonStore.js'
 import {hasAccess,paidUntil} from './subscriptionAccess.js'
 import {sameSubscriber} from './accessExpiry.js'
 import {PERMANENT_MEMBER_IDS} from './subscriptionAutomationPolicy.js'
+import {expiredRosterGrant} from './communityAccessPolicy.js'
 
 // The entire minute 23:59 on 20 December remains available to pay.
 export const OWNER_DEADLINE=Date.parse('2026-12-21T00:00:00+03:00')
@@ -34,7 +35,7 @@ export function createOwnerDeadline({store=createJsonStore('community-owner-dead
     if(related.some(j=>j.paid&&paidUntil(j)>now()))return'paid_access_current'
     if(related.some(j=>j.paid&&(j.payments||[]).some(p=>!p.estimated&&Number(p.amount)>0&&Number(p.at||p.paidAt)>=row.createdAt)))return'new_payment_review'
     if(related.some(j=>j.eventGift&&hasAccess(j,now())))return'other_gift_access'
-    if(related.some(j=>j.ownerAccess?.active&&j.ownerDeadline?.campaign!==campaign&&
+    if(related.some(j=>j.ownerAccess?.active&&!expiredRosterGrant(j,now())&&j.ownerDeadline?.campaign!==campaign&&
       !(j.ownerAccess.source==='owner_roster_20261111'&&!['free','ambassador'].includes(j.ownerAccess.kind))&&
       !(j.ownerAccess.source==='owner_access_rescue_20261110'&&j.ownerAccess.reason==='owner_confirmed_payment')))return'other_owner_access'
     // The absence of a payment webhook alone cannot prove a bank refusal.
