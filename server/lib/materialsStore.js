@@ -28,15 +28,19 @@ export function recordPurchasePayment(token, amount) {
  * Бесплатная выдача: запись без оплаты, только почта (и имя, если назвали). Один человек на один материал — одна запись:
  * повторный запрос обновляет её, а письмо со свежей ссылкой уходит снова. Возвращает токен записи (к нему привязываются ссылки и отзыв).
  */
-export function grantFreeMaterial({ materialSlug, name, email, howHeard, consentAt, marketingAt }) {
+export function grantFreeMaterial({ materialSlug, name, telegram, email, howHeard, consentAt, marketingAt }) {
   const mail = String(email ?? '').trim().toLowerCase()
+  const handle = String(telegram ?? '').trim().replace(/^@/, '').toLowerCase()
   const now = Date.now()
-  const existing = store.all().find((p) => p.free && p.materialSlug === materialSlug && String(p.email ?? '').toLowerCase() === mail && !p.anonymizedAt)
+  const existing = store.all().find((p) => p.free && p.materialSlug === materialSlug && !p.anonymizedAt &&
+    (handle ? String(p.telegram ?? '').replace(/^@/, '').toLowerCase() === handle : mail && String(p.email ?? '').toLowerCase() === mail))
   if (existing) {
-    store.update(existing.token, (rec) => ({ ...rec, name: name || rec.name, grantedAt: now, grants: (rec.grants ?? 1) + 1 }))
+    store.update(existing.token, (rec) => ({ ...rec, name: name || rec.name, telegram: handle ? `@${handle}` : rec.telegram,
+      email: mail || rec.email, grantedAt: now, grants: (rec.grants ?? 1) + 1 }))
     return existing.token
   }
-  return store.create({ materialSlug, name: name || '', email: String(email).trim(), howHeard: howHeard || '', free: true, grantedAt: now, grants: 1, ...(consentAt ? { consentAt } : {}), ...(marketingAt ? { marketingAt } : {}) })
+  return store.create({ materialSlug, name: name || '', telegram: handle ? `@${handle}` : '', email: mail,
+    howHeard: howHeard || '', free: true, grantedAt: now, grants: 1, ...(consentAt ? { consentAt } : {}), ...(marketingAt ? { marketingAt } : {}) })
 }
 
 /** Доступ к файлу есть у оплатившего покупателя и у получившего бесплатный материал; обезличенная запись доступа не даёт. */

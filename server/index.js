@@ -31,8 +31,8 @@ import { verifiedChargeFailure, verifiedProviderState, expiryBillingDecision, cr
 //    уходит личная ссылка на файл (7 дней): GET /api/materials/link — что за
 //    ссылка и до какого она срока, GET /api/materials/download — сам PDF.
 //    Файлы лежат на сервере (data/material-pdfs; бесплатные гайды ещё и в assets/materials), в боте материалов нет.
-//    Бесплатные гайды: POST /api/marketplace/free — почта и согласия, на почту
-//    уходит такая же личная ссылка на 7 дней (без оплаты и телефона).
+//    Бесплатные гайды: POST /api/marketplace/free — ФИО, Telegram-ник и согласия;
+//    личная ссылка на 7 дней выдаётся на сайте, почта для копии ссылки необязательна.
 // 5. GET /api/payment/status — оплачен ли заказ по токену из ссылки возврата
 //    (подписка, билет, материал): страницы «спасибо» отправляют цель в
 //    Метрику только после подтверждения оплаты. Данных покупателя не отдаёт.
@@ -237,14 +237,16 @@ async function sendTelegramMessage(chatId, text, replyMarkup, opts = {}) {
   return (await sendTelegram(chatId, text, replyMarkup, opts)).ok
 }
 
-async function notifyFreeMaterial({ title, delivery, name, email }) {
+async function notifyFreeMaterial({ title, delivery, name, telegram, email, howHeard }) {
   if (!BOT_TOKEN || !ADMIN_CHAT_ID) {
     console.error('[materials] уведомление не отправлено: бот или чат администратора не настроен')
     return false
   }
   const lines = [`📄 Бесплатный материал: ${title}`, `Выдача: ${delivery}`]
   if (name) lines.push(`Имя: ${name}`)
+  if (telegram) lines.push(`Telegram: ${telegram}`)
   if (email) lines.push(`Почта: ${email}`)
+  if (howHeard) lines.push(`Откуда узнал(а): ${howHeard}`)
   const sent = await sendTelegramMessage(ADMIN_CHAT_ID, lines.join('\n'))
   if (!sent) console.error('[materials] уведомление о бесплатном материале не доставлено')
   return sent
@@ -1278,7 +1280,7 @@ function requireAccount(req, res) {
   return cfg
 }
 
-registerLeadMagnets(app, { onDownload: item => notifyFreeMaterial({ title: item.title, delivery: 'PDF скачан с сайта' }) })
+registerLeadMagnets(app)
 registerAdminMaterials(app, { requireOwner: (req, res) => {
   const owner = requireAccount(req, res)
   if (!owner) return null
@@ -2191,36 +2193,40 @@ app.post('/api/marketplace/purchase', async (req, res) => {
   }
 })
 
-// Бесплатный гайд маркетплейса: почта и согласия вместо оплаты. Файл не показывается на странице — личная ссылка (7 дней) уходит на почту,
-// поэтому получить его может только владелец ящика. Чужую почту «закидать» письмами не дают ограничения по адресу и по IP.
+// Бесплатный материал выдаётся по личной ссылке после анкеты; почта необязательна.
 const freeGrantByIp = new Map()
 const freeGrantByEmail = new Map()
+const freeGrantByTelegram = new Map()
 app.post('/api/marketplace/free', async (req, res) => {
   const { materialSlug, email } = req.body ?? {}
   const material = materialInfo(materialSlug)
   if (!material?.free) return res.status(400).json({ ok: false, error: 'unknown_material' })
   if (!consentGiven(req.body)) return res.status(400).json({ ok: false, error: 'consent_required' })
+  const name = String(req.body.name ?? '').trim().replace(/\s+/g, ' ')
+  if (name.length > 120 || name.split(' ').length < 2) return res.status(400).json({ ok: false, error: 'full_name_required' })
+  const telegram = String(req.body.telegram ?? '').trim()
+  if (!/^@?[a-zA-Z0-9_]{5,32}$/.test(telegram)) return res.status(400).json({ ok: false, error: 'telegram_required' })
+  const handle = `@${telegram.replace(/^@/, '')}`
   const mail = String(email ?? '').trim()
-  if (mail.length > 200 || !EMAIL_RE.test(mail)) return res.status(400).json({ ok: false, error: 'email_required' })
-  if (hitLimit(freeGrantByIp, req.ip, 20, HOUR_MS) || hitLimit(freeGrantByEmail, mail.toLowerCase(), 3, HOUR_MS)) return res.status(429).json({ ok: false, error: 'too_many_attempts' })
+  if (mail && (mail.length > 200 || !EMAIL_RE.test(mail))) return res.status(400).json({ ok: false, error: 'invalid_email' })
+  if (hitLimit(freeGrantByIp, req.ip, 20, HOUR_MS) || hitLimit(freeGrantByTelegram, handle.toLowerCase(), 10, HOUR_MS) ||
+      (mail && hitLimit(freeGrantByEmail, mail.toLowerCase(), 3, HOUR_MS))) return res.status(429).json({ ok: false, error: 'too_many_attempts' })
   // Без файла ссылку выдавать нечего: лучше честно отказать, чем отправить письмо «пришлёт поддержка».
   if (!getMaterialPdf(materialSlug)) {
     console.error(`[marketplace] бесплатный материал «${materialSlug}»: файла нет, выдача невозможна`)
     return res.status(503).json({ ok: false, error: 'file_missing' })
   }
 
-  const name = String(req.body.name ?? '').trim().slice(0, 120)
   try {
     logLeadSource({ kind: `Бесплатный материал: ${material.title}`, name, answer: req.body.howHeard })
-    const token = grantFreeMaterial({ materialSlug, name, email: mail, howHeard: cleanHowHeard(req.body.howHeard), consentAt: Date.now(), marketingAt: consentChoice(req.body).marketing ? Date.now() : null })
-    recordConsent({ form: 'material_free', version: consentVersion(req.body), given: true, ...marketingFields(req.body), name, email: mail })
-    const sent = await emailMaterial({ to: mail, name, materialSlug, token, free: true })
-    if (!sent.ok) {
-      console.error('[marketplace] письмо с бесплатным материалом не ушло:', sent.error)
-      return res.status(502).json({ ok: false, error: 'mail_failed' })
-    }
-    res.json({ ok: true })
-    void afterResponse('marketplace-free-notice', () => notifyFreeMaterial({ title: material.title, delivery: 'личная ссылка отправлена на почту', name, email: mail }))
+    const token = grantFreeMaterial({ materialSlug, name, telegram: handle, email: mail, howHeard: cleanHowHeard(req.body.howHeard), consentAt: Date.now(), marketingAt: consentChoice(req.body).marketing ? Date.now() : null })
+    const link = issueMaterialLink(token)
+    recordConsent({ form: 'material_free', version: consentVersion(req.body), given: true, ...marketingFields(req.body), name, telegram: handle, email: mail })
+    const sent = mail ? await emailMaterial({ to: mail, name, materialSlug, token, free: true }) : null
+    if (sent && !sent.ok) console.error('[marketplace] письмо с бесплатным материалом не ушло:', sent.error)
+    res.set('Cache-Control', 'no-store').json({ ok: true, downloadUrl: `/api/materials/download?token=${link.token}`, expiresAt: link.expiresAt, mailSent: sent?.ok === true })
+    void afterResponse('marketplace-free-notice', () => notifyFreeMaterial({ title: material.title, delivery: `личная ссылка выдана на сайте${sent?.ok ? ', письмо отправлено' : ''}`,
+      name, telegram: handle, email: mail, howHeard: cleanHowHeard(req.body.howHeard) }))
   } catch (err) {
     console.error('[marketplace] ошибка выдачи бесплатного материала:', err)
     res.status(500).json({ ok: false, error: 'grant_failed' })
@@ -2243,8 +2249,9 @@ function lookupMaterialLink(req) {
   if (link.error) return { status: 404, error: 'not_found' }
   const purchase = getPurchase(link.purchaseToken)
   // Покупку обезличили или стёрли (удаление данных по запросу), либо она не оплачена: тогда и ссылка не работает.
-  if (!hasMaterialAccess(purchase)) return { status: 404, error: 'not_found' }
-  return { purchase, material: materialInfo(purchase.materialSlug), expiresAt: link.expiresAt }
+  const material = materialInfo(purchase?.materialSlug)
+  if (!hasMaterialAccess(purchase) || !material) return { status: 404, error: 'not_found' }
+  return { purchase, material, expiresAt: link.expiresAt }
 }
 
 app.get('/api/materials/link', (req, res) => {

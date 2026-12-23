@@ -72,8 +72,8 @@ export const materials: MaterialItem[] = [
     offerPath: '/legal/offer-gaid-stipendii-i-granty',
   },
 
-  // Бесплатные гайды: price 0 + realPurchase — сайт показывает форму «Получить бесплатно» (почта и согласия),
-  // а сервер высылает личную ссылку на PDF на 7 дней (POST /api/marketplace/free). Платные материалы выше, бесплатные ниже —
+  // Бесплатные гайды: price 0 + realPurchase — сайт показывает анкету с ФИО, Telegram-ником и согласиями;
+  // сервер выдаёт личную ссылку на PDF на 7 дней (POST /api/marketplace/free), а при указанной почте дублирует её письмом. Платные материалы выше, бесплатные ниже —
   // в каталоге это же правило держит src/lib/materialOrder.ts. PDF лежат в server/assets/materials/<slug>.pdf.
   {
     id: 'm19',

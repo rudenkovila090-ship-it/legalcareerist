@@ -8,6 +8,7 @@ import { pathToFileURL, fileURLToPath } from 'node:url'
 
 const source = fileURLToPath(new URL('..', import.meta.url))
 const noPaymentKeys = process.argv.includes('--no-payment-keys')
+const freeMaterialMode = process.argv.includes('--free-material')
 const tariffChangeMode = process.argv.includes('--tariff-change')
 const residentRegistryMode = process.argv.includes('--resident-registry')
 const mariaOptionsMode = process.argv.includes('--maria-options')
@@ -33,6 +34,11 @@ for (const file of ['index.js', 'package.json']) fs.copyFileSync(path.join(sourc
 fs.symlinkSync(path.join(source, 'node_modules'), path.join(root, 'node_modules'))
 for (const dir of ['assets', 'content']) if (fs.existsSync(path.join(source, dir))) fs.symlinkSync(path.join(source, dir), path.join(root, dir))
 fs.mkdirSync(path.join(root, 'data'))
+if (freeMaterialMode) {
+  fs.writeFileSync(path.join(root, 'data/material-catalog.json'), JSON.stringify([{ slug: 'free-test', title: 'Тестовый бесплатный гайд', price: 0, realPurchase: true }]))
+  fs.mkdirSync(path.join(root, 'data/material-pdfs'))
+  fs.writeFileSync(path.join(root, 'data/material-pdfs/free-test.pdf'), '%PDF-1.4\nTest\n%%EOF')
+}
 if(!automationMode&&!rescueMode)fs.writeFileSync(path.join(root,'data/community-subscription-automation.json'),JSON.stringify({policy:{version:1,enabled:true,graceDays:4}}))
 const { hashPassword } = await import('../lib/password.js')
 const env = { ...process.env, PORT: process.env.RELIABILITY_TEST_PORT || '3036', TELEGRAM_BOT_TOKEN: 'TEST_FAKE', TELEGRAM_ADMIN_CHAT_ID: '900000099', TELEGRAM_POLLING: '0', TELEGRAM_WEBHOOK_SECRET: 'test-hook-secret', DISABLE_DAILY_REPORT: '1', DISABLE_BACKUP: '1', AUTO_EXCLUDE: '0', TEST_HOOKS: '1', SMTP_HOST: '', SMTP_USER: '', SMTP_PASS: '', ACCOUNT_LOGIN: 'test-owner', ACCOUNT_PASSWORD_HASH: hashPassword('Test-Owner-2026!'), PRODAMUS_SECRET_KEY: 'test-no-real-provider', SUBSCRIPTION_GRACE_DAYS: '4', COMMUNITY_CHAT_ID: '-100900000001', SITE_URL: 'https://example.invalid' }
@@ -120,7 +126,36 @@ try {
     await wait(50)
   }
   if (!ready) throw Error('isolated server did not start: ' + output)
-  if (residentRegistryMode) {
+  if (freeMaterialMode) {
+    fs.writeFileSync(path.join(root, 'telegram-ok'), '')
+    const consent = { policy: true, processing: true, marketing: false }
+    const body = { materialSlug: 'lead-recruitment', name: 'Иван Иванов', telegram: '@ivanov_test', consent }
+    let r = await request('/api/marketplace/free', { ...body, name: '' })
+    check('full name is mandatory', () => { assert.equal(r.status, 400); assert.equal(r.body.error, 'full_name_required') })
+    r = await request('/api/marketplace/free', { ...body, telegram: '' })
+    check('Telegram username is mandatory', () => { assert.equal(r.status, 400); assert.equal(r.body.error, 'telegram_required') })
+    r = await request('/api/marketplace/free', { ...body, consent: { ...consent, processing: false } })
+    check('processing consent remains mandatory', () => assert.equal(r.status, 400))
+    r = await request('/api/marketplace/free', body)
+    check('lead magnet is granted without optional fields', () => { assert.equal(r.status, 200); assert.equal(r.body.mailSent, false); assert.match(r.body.downloadUrl, /^\/api\/materials\/download\?token=[a-f0-9]{48}$/) })
+    const privateFile = await fetch(base + r.body.downloadUrl)
+    check('personal link returns lead magnet PDF', () => { assert.equal(privateFile.status, 200); assert.equal(privateFile.headers.get('content-type'), 'application/pdf') })
+    const direct = await request('/api/lead-magnets/recruitment/download')
+    check('old direct link does not bypass the form', () => assert.equal(direct.status, 403))
+    const purchases = read('material-purchases.json')
+    const grant = Object.values(purchases).find(p => p.materialSlug === 'lead-recruitment')
+    check('grant stores identity without advertising consent', () => { assert.equal(grant.name, 'Иван Иванов'); assert.equal(grant.telegram, '@ivanov_test'); assert.equal(grant.marketingAt, undefined) })
+    await wait(100)
+    const messages = fs.readFileSync(path.join(root, 'telegram-calls.jsonl'), 'utf8').trim().split('\n').map(JSON.parse).filter(c => c.method === 'sendMessage' && String(c.body.chat_id) === env.TELEGRAM_ADMIN_CHAT_ID)
+    check('owner notification contains material and Telegram contact', () => assert.ok(messages.some(c => c.body.text.includes('Как выбрать юриста') && c.body.text.includes('@ivanov_test'))))
+    r = await request('/api/marketplace/free', { ...body, materialSlug: 'free-test', email: 'ivan@example.invalid', howHeard: 'Совет коллеги', consent: { ...consent, marketing: true } })
+    check('legacy guide remains downloadable when optional email delivery fails', () => { assert.equal(r.status, 200); assert.equal(r.body.mailSent, false); assert.ok(r.body.downloadUrl) })
+    const legacyFile = await fetch(base + r.body.downloadUrl)
+    check('legacy guide personal link returns PDF', () => assert.equal(legacyFile.status, 200))
+    const log = fs.readFileSync(path.join(root, 'data/consent-log.jsonl'), 'utf8').trim().split('\n').map(JSON.parse)
+    check('optional marketing choice and contact are recorded', () => assert.ok(log.some(c => c.form === 'material_free' && c.marketing === true && c.email === 'ivan@example.invalid' && c.telegram === '@ivanov_test')))
+    console.log(`${count} free material checks passed; no real messages or email sent`)
+  } else if (residentRegistryMode) {
     const {runResidentRegistry}=await import('./resident-registry-http.mjs')
     await runResidentRegistry({root,request,hook,read,check,wait,pathToFileURL})
     console.log(`${count} resident registry checks passed; all people and messages synthetic`)

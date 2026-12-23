@@ -158,8 +158,8 @@ export const SOURCES = [
     id: 'purchases',
     title: 'Покупки материалов',
     store: createJsonStore('material-purchases.json'),
-    keysOf: (p) => personKeys({ phone: p.phone, email: p.email, tgId: p.tgUserId }),
-    personal: ['name', 'phone', 'email', 'tgUserId', 'howHeard'],
+    keysOf: (p) => personKeys({ phone: p.phone, email: p.email, telegram: p.telegram, tgId: p.tgUserId }),
+    personal: ['name', 'phone', 'email', 'telegram', 'tgUserId', 'howHeard'],
     hasMoney: (p) => Boolean(p.paid) && !p.free,
     due: (p, ctx) => {
       // Бесплатный материал: платёжных сведений нет, поэтому просто удаляем контакты, когда срок вышел.

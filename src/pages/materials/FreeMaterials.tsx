@@ -6,6 +6,7 @@ import { useDocumentTitle } from '../../lib/useDocumentTitle'
 import { fetchLeadMagnets, leadMagnetPath, type LeadMagnet } from '../../lib/leadMagnets'
 import { useNoindex } from '../../lib/pageMeta'
 import { useSocialMeta } from '../../lib/useSocialMeta'
+import FreeMaterialForm from '../../components/FreeMaterialForm'
 
 const action = 'inline-flex min-h-12 items-center justify-center rounded-full px-6 py-3 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-4'
 
@@ -17,8 +18,6 @@ function Detail({ material }: { material: LeadMagnet }) {
   const { search, key } = useLocation()
   const cookie = useSyncExternalStore(subscribeCookies, getCookieChoice, () => null)
   const counted = useRef('')
-  const inFlight = useRef(false)
-  const [state, setState] = useState<'idle' | 'loading' | 'ready' | 'missing' | 'error'>('idle')
   const params = { material_id: material.id, material_version: material.version ?? '', product: material.product, ...leadMagnetUtm(search) }
 
   useEffect(() => {
@@ -28,35 +27,6 @@ function Detail({ material }: { material: LeadMagnet }) {
     })
     return () => cancelAnimationFrame(frame)
   }, [cookie, key, material.id, material.product, material.version, search])
-
-  async function download() {
-    if (inFlight.current) return
-    inFlight.current = true
-    setState('loading')
-    goal('lead_magnet_download_click', params)
-    try {
-      const response = await fetch(`/api/lead-magnets/${material.slug}/download`, { signal: AbortSignal.timeout(60000) })
-      if (response.status === 404) { setState('missing'); return }
-      if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== 'application/pdf') throw Error('download')
-      const blob = await response.blob()
-      if (!blob.size) throw Error('download')
-      const href = URL.createObjectURL(blob)
-      const anchor = document.createElement('a')
-      anchor.href = href
-      anchor.download = material.filename
-      document.body.append(anchor)
-      anchor.click()
-      anchor.remove()
-      window.setTimeout(() => URL.revokeObjectURL(href), 30000)
-      const version = response.headers.get('X-Material-Version')
-      if (version) goal('lead_magnet_download', { ...params, material_version: version })
-      setState('ready')
-    } catch {
-      setState('error')
-    } finally {
-      inFlight.current = false
-    }
-  }
 
   const email = material.serviceUrl.startsWith('mailto:')
   const serviceClass = `${action} border border-ink/20 bg-white text-ink hover:border-ink`
@@ -71,15 +41,13 @@ function Detail({ material }: { material: LeadMagnet }) {
           <div><dt className="font-bold">Для кого</dt><dd className="mt-1 text-ink/80">{material.audience}</dd></div>
           <div><dt className="font-bold">Что даст материал</dt><dd className="mt-1 text-ink/80">{material.benefit}</dd></div>
         </dl>
-        <button type="button" disabled={state === 'loading'} className={`${action} btn-accent mt-7 disabled:opacity-60`} onClick={() => void download()}>
-          {state === 'loading' ? 'Получаем PDF…' : 'Скачать бесплатно'}
-        </button>
-        <p className="mt-2 text-sm text-ink/75">PDF · без регистрации</p>
-        {(!material.version && state === 'idle' || state === 'missing') && <p role="status" className="mt-3 text-sm text-ink">Файл временно недоступен. Попробуйте позже.</p>}
-        {state === 'error' && <p role="alert" className="mt-3 text-sm text-red-800">Не удалось получить PDF. Проверьте соединение и попробуйте ещё раз.</p>}
-        {state === 'ready' && <p role="status" className="mt-3 text-sm text-ink">PDF получен. Браузер начал скачивание.</p>}
+        {material.version ? <div className="mt-7 max-w-md"><h2 className="text-lg font-semibold">Получить PDF бесплатно</h2>
+          <FreeMaterialForm slug={`lead-${material.slug}`} filename={material.filename}
+            onRequested={() => goal('lead_magnet_download_click', params)}
+            onDelivered={() => goal('lead_magnet_download', params)} /></div>
+          : <p role="status" className="mt-7 text-sm text-ink">Файл временно недоступен. Попробуйте позже.</p>}
         <section className="mt-7 border-t border-ink/15 pt-5" aria-label="Связанная услуга">
-          <p className="mb-3 text-sm text-ink/80">{state === 'ready' ? 'Хотите обсудить следующий шаг?' : 'Связанная услуга'}</p>
+          <p className="mb-3 text-sm text-ink/80">Связанная услуга</p>
           {email ? <a className={serviceClass} href={material.serviceUrl} onClick={serviceClick}>{material.serviceLabel}</a>
             : <Link className={serviceClass} to={material.serviceUrl} onClick={serviceClick}>{material.serviceLabel}</Link>}
         </section>

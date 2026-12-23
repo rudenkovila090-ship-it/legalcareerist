@@ -145,7 +145,7 @@ export function renderLeadMagnetHead(template, item) {
     .replace('</head>', () => `${meta.join('\n')}\n</head>`)
 }
 
-export function registerLeadMagnets(app, { indexFile = process.env.LEAD_MAGNET_INDEX_HTML, onDownload } = {}) {
+export function registerLeadMagnets(app, { indexFile = process.env.LEAD_MAGNET_INDEX_HTML } = {}) {
   const prefix = '/api/lead-magnets'
   app.use(prefix, (_req, res, next) => {
     res.set({ 'Cache-Control': 'no-store', 'X-Robots-Tag': 'noindex' })
@@ -179,17 +179,6 @@ export function registerLeadMagnets(app, { indexFile = process.env.LEAD_MAGNET_I
         if (error) next(error)
       })
   })
-  app.get(prefix + '/:slug/download', (req, res) => {
-    const item = getLeadMagnet(req.params.slug)
-    const pdf = item?.status === 'published' ? openLeadPdf(item) : null
-    if (!pdf) return res.status(404).json({ error: 'file_missing' })
-    if (onDownload) res.once('finish', () => {
-      if (res.statusCode === 200) Promise.resolve().then(() => onDownload(item)).catch(error => console.error('[lead-magnets] уведомление:', error))
-    })
-    res.attachment(item.filename).set({
-      'Content-Type': 'application/pdf',
-      'X-Content-Type-Options': 'nosniff',
-      'X-Material-Version': pdf.version,
-    }).send(pdf.bytes)
-  })
+  // Старый публичный адрес больше не выдаёт файл в обход анкеты.
+  app.get(prefix + '/:slug/download', (_req, res) => res.status(403).json({ error: 'form_required' }))
 }

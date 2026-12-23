@@ -4,6 +4,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { MATERIALS } from './prodamus.js'
+import { getLeadMagnetByStorageSlug } from './leadMagnets.js'
 
 const CATALOG_FILE = path.join(import.meta.dirname, '..', 'data', 'material-catalog.json')
 
@@ -31,6 +32,8 @@ function freeCatalog() {
 export function materialInfo(slug) {
   const key = String(slug ?? '')
   if (Object.hasOwn(MATERIALS, key)) return { ...MATERIALS[key], free: false }
+  const lead = getLeadMagnetByStorageSlug(key)
+  if (lead?.status === 'published') return { title: lead.title, price: 0, free: true, accessUrl: '' }
   const free = freeCatalog()
   return Object.hasOwn(free, key) ? free[key] : null
 }
