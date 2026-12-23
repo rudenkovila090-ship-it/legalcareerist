@@ -1,5 +1,6 @@
 import { paidUntil, accessPeriodEnded, hasAccess } from './subscriptionAccess.js'
 import { normalizePhone } from './jsonStore.js'
+import { expiredRosterGrant } from './communityAccessPolicy.js'
 
 export function sameSubscriber(a, b) {
   // Shared contact information cannot override two distinct Telegram identities.
@@ -24,6 +25,11 @@ export function createAccessExpiryWorker({ list, membership, remove, releaseBan,
     running = true
     const completed = []
     try {
+      // Retire dated roster permissions even when a separate paid card was
+      // already closed. Keep the grant record for audit purposes.
+      for (const join of list().filter(j => expiredRosterGrant(j, now()))) {
+        patch(join.token, { ownerAccess: { ...join.ownerAccess, active: false, endedAt: now(), endedReason: 'roster_grant_expired' } })
+      }
       // A successful renewal can arrive after removal but before unban completed.
       // Repair only our own unfinished unban, including for newly active cards.
       if (releaseBan) for (const join of list().filter(j => j.accessUnbanPending && !(j.offboardingHoldUntil > now()))) {
