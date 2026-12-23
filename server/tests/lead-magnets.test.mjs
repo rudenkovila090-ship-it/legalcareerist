@@ -20,7 +20,8 @@ test('published lead magnets use stable pages and private versioned storage', as
   const { registerAdminMaterials } = await import(pathToFileURL(path.join(dir, 'lib/adminMaterials.js')))
   const app = express()
   app.use(express.json())
-  registerLeadMagnets(app, { indexFile })
+  const downloads = []
+  registerLeadMagnets(app, { indexFile, onDownload: item => downloads.push(item.slug) })
   registerAdminMaterials(app, { requireOwner: (req, res) => {
     if (req.get('Authorization') === 'Bearer owner-test') return { login: 'owner' }
     res.sendStatus(req.get('Authorization') ? 403 : 401)
@@ -49,6 +50,8 @@ test('published lead magnets use stable pages and private versioned storage', as
     assert.equal(response.headers.get('x-material-version'), item.version)
     assert.deepEqual(Buffer.from(await response.arrayBuffer()), readFileSync(path.join(dir, 'lib/lead-magnet-pdfs', `lead-${item.slug}.pdf`)))
   }
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(downloads, original.map(item => item.slug))
   const mail = new URL(original[1].serviceUrl)
   assert.equal(mail.pathname, 'recruitmentagency@legalcareerist.ru')
   assert.equal(mail.searchParams.get('subject'), 'Размещение вакансии | LM-VAC-01')
@@ -65,6 +68,8 @@ test('published lead magnets use stable pages and private versioned storage', as
   assert.equal(hidden.status, 404)
   assert.equal(hidden.headers.get('x-robots-tag'), 'noindex')
   assert.equal((await fetch(base + '/api/lead-magnets/recruitment/download')).status, 404)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.equal(downloads.length, 4)
   assert.equal((await update({ ...item, status: 'archived' })).status, 200)
   assert.equal((await list()).length, 3)
   assert.equal((await update(item)).status, 200)

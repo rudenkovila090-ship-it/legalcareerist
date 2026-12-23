@@ -237,6 +237,19 @@ async function sendTelegramMessage(chatId, text, replyMarkup, opts = {}) {
   return (await sendTelegram(chatId, text, replyMarkup, opts)).ok
 }
 
+async function notifyFreeMaterial({ title, delivery, name, email }) {
+  if (!BOT_TOKEN || !ADMIN_CHAT_ID) {
+    console.error('[materials] уведомление не отправлено: бот или чат администратора не настроен')
+    return false
+  }
+  const lines = [`📄 Бесплатный материал: ${title}`, `Выдача: ${delivery}`]
+  if (name) lines.push(`Имя: ${name}`)
+  if (email) lines.push(`Почта: ${email}`)
+  const sent = await sendTelegramMessage(ADMIN_CHAT_ID, lines.join('\n'))
+  if (!sent) console.error('[materials] уведомление о бесплатном материале не доставлено')
+  return sent
+}
+
 /** Некритичное сообщение админу (отчёты, сводки, копии): без звука, если включён «тихий режим» в настройках уведомлений. */
 const quiet = () => ({ silent: getAdminSettings().quiet })
 
@@ -1265,7 +1278,7 @@ function requireAccount(req, res) {
   return cfg
 }
 
-registerLeadMagnets(app)
+registerLeadMagnets(app, { onDownload: item => notifyFreeMaterial({ title: item.title, delivery: 'PDF скачан с сайта' }) })
 registerAdminMaterials(app, { requireOwner: (req, res) => {
   const owner = requireAccount(req, res)
   if (!owner) return null
@@ -2207,6 +2220,7 @@ app.post('/api/marketplace/free', async (req, res) => {
       return res.status(502).json({ ok: false, error: 'mail_failed' })
     }
     res.json({ ok: true })
+    void afterResponse('marketplace-free-notice', () => notifyFreeMaterial({ title: material.title, delivery: 'личная ссылка отправлена на почту', name, email: mail }))
   } catch (err) {
     console.error('[marketplace] ошибка выдачи бесплатного материала:', err)
     res.status(500).json({ ok: false, error: 'grant_failed' })
