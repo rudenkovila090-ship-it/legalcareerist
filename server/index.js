@@ -947,7 +947,7 @@ function syncResidentMetadata(join, tgUserId) {
   const displayedAmount = join.complimentary?.nominalAmount || priceEntitlement(join)?.amount || null
   if (user) updateBotUser(tgUserId, {
     tags: [...(user.tags || []).filter(tag => !['контроль_списания', 'восстановление_ожидается', 'бывший_резидент', 'доступ_закрыт', 'предложение_500', 'проверка_подписки'].includes(tag) && !tag.startsWith('тариф_') && !tag.startsWith('цена_')), `тариф_${displayedTariff || 'особый'}`, `цена_${displayedAmount || 'на_проверке'}`, ...(join.lifetime ? ['бессрочный_доступ'] : [])],
-    communityAccessStatus: 'active',
+    communityAccessStatus: 'active', communityPersonalOffer: null,
     subscriptionStartedAt: join.firstPaidAt || null, subscriptionPaidUntil: join.nextPaymentAt || null,
     subscriptionGraceUntil: accessUntil(join), subscriptionTariffId: displayedTariff || null, subscriptionLockedAmount: displayedAmount,
   })
@@ -4777,11 +4777,11 @@ const offboardSubscriptions = createOffboardingService({
     for (const id of ids) if (!(await setSubscriptionActivity({ subscriptionId: id, tgUserId: join.tgUserId, phone: join.phone, active: false })).ok) return false
     return true
   },
-  closeUser: (tgUserId, at) => {
+  closeUser: (tgUserId, at, offer) => {
     ensureBotUser({ id: tgUserId })
     const user = getBotUser(tgUserId)
-    updateBotUser(tgUserId, { tags: [...new Set([...(user.tags || []).filter(tag => !['резидент_сообщества', 'контроль_списания', 'восстановление_ожидается'].includes(tag) && !tag.startsWith('тариф_') && !tag.startsWith('цена_')), 'бывший_резидент', 'доступ_закрыт', 'предложение_500'])],
-      communityAccessStatus: 'closed', communityAccessClosedAt: at, communityPersonalOffer: { subscriptionId: '2611880', amount: 500, months: 1, permanent: true } })
+    updateBotUser(tgUserId, { tags: [...new Set([...(user.tags || []).filter(tag => !['резидент_сообщества', 'контроль_списания', 'восстановление_ожидается', 'предложение_500'].includes(tag) && !tag.startsWith('тариф_') && !tag.startsWith('цена_')), 'бывший_резидент', 'доступ_закрыт', ...(offer.retention ? ['предложение_500'] : [])])],
+      communityAccessStatus: 'closed', communityAccessClosedAt: at, communityPersonalOffer: offer.planId ? { subscriptionId: offer.planId, amount: offer.amount, months: offer.months, permanent: true } : null })
     membershipCache.delete(String(tgUserId))
   },
   restoreAccess: async tgUserId => {

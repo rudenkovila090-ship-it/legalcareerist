@@ -52,11 +52,16 @@ export function verifiedChargeFailure(join, body, now = Date.now()) {
   const at = Number.isFinite(eventAt) ? eventAt : now
   const nextAttempt = date(sub.date_next_payment)
   const bound = Number.isFinite(eventAt) || (Number.isFinite(nextAttempt) && nextAttempt >= dueAt)
-  const blocked = /card[_\s-]*temporary[_\s-]*blocked/i.test(code + ' ' + error)
+  // Prodamus can report a retry restriction as system_error after repeated attempts.
+  // Treat it as a temporary review hold only for a signed, period-bound callback;
+  // an isolated system_error must not extend access indefinitely.
+  const attempt = Number(sub.current_attempt || body.attempt) || null
+  const blocked = /card[_\s-]*temporary[_\s-]*blocked/i.test(code + ' ' + error) ||
+    (code === 'system_error' && attempt >= 3 && bound)
   let blockedUntil = Number(current.blockedUntil) || 0
   if (blocked && !blockedUntil) blockedUntil = at + 72 * HOUR
   return { at: now, eventAt: at, dueAt, subscriptionId: id(sub.id), verified: true, periodBound: bound,
-    attempt: Number(sub.current_attempt || body.attempt) || null, last: String(sub.last_attempt).toLowerCase() === 'yes',
+    attempt, last: String(sub.last_attempt).toLowerCase() === 'yes',
     error, code, blockedUntil, eventKey: key, seenKeys: [...(previous.seenKeys || []), key].slice(-32) }
 }
 

@@ -1,7 +1,7 @@
 import { normalizePhone } from './jsonStore.js'
-import { paidUntil } from './subscriptionAccess.js'
+import { paidUntil, accessUntil } from './subscriptionAccess.js'
 import { sameSubscriber } from './accessExpiry.js'
-import { HISTORICAL_PLANS } from './subscriptionPricing.js'
+import { HISTORICAL_PLANS, priceEntitlement } from './subscriptionPricing.js'
 
 const username = value => String(value || '').trim().replace(/^@/, '').toLowerCase()
 export function offboardingRecipient(value) {
@@ -27,10 +27,24 @@ export function resolveOffboardingRecipient(recipient, joins, users) {
   return [...candidates][0]
 }
 
+export function offboardingPlan(cards) {
+  const priced = cards.map(priceEntitlement).filter(Boolean)
+  if (!priced.length) return null
+  const unique = new Set(priced.map(p => `${p.subscriptionId}:${p.amount}`))
+  if (unique.size !== 1) return null
+  const price = priced[0], plan = HISTORICAL_PLANS[price.subscriptionId]
+  if (!plan || plan.price !== price.amount || plan.months !== 1 || price.needsProviderPlanReview) return null
+  const voluntary = cards.every(j => j.cancellation?.confirmed && ['bot', 'website', 'owner'].includes(j.cancellation.source))
+  if (price.amount === 690 && voluntary && cards.some(j => j.retentionOffer?.policy === 'monthly_500'))
+    return { planId: '2611880', amount: 500, months: 1, tariffId: '1m', retention: true }
+  return { planId: String(price.subscriptionId), amount: price.amount, months: 1, tariffId: '1m', retention: false }
+}
+
 export function offboardingMessage(r) {
-  if (r.billingUnverified) return (r.name ? r.name + ', здравствуйте!' : 'Здравствуйте!') + '\n\nСейчас вас нет в закрытом чате сообщества. Будем рады видеть вас снова!\n\nДля вас закрепили предложение: 500 ₽ в месяц для последующих продлений, в том числе после перерыва.\n\nПеред новой оплатой нам нужно проверить статус прежнего автопродления. Напишите в поддержку по кнопке ниже — мы сверим подписку и поможем вернуться по этой цене. Если вы уже оплатили, повторно платить не нужно.'
-  if (r.alreadyAbsent) return (r.name ? r.name + ', здравствуйте!' : 'Здравствуйте!') + '\n\nПрежнее автопродление завершено. Будем рады видеть вас снова в сообществе!\n\nДля вас доступна персональная подписка за 500 ₽ в месяц. Эта цена сохраняется для последующих продлений, в том числе после перерыва.\n\nНажмите кнопку ниже, чтобы оформить подписку. Новый оплаченный период начнётся с момента успешной оплаты. На странице Prodamus проверьте условия ежемесячного автопродления. После подтверждения оплаты бот пришлёт ссылку для вступления в чат.\n\nЕсли вы уже оплатили, повторно платить не нужно — напишите в поддержку.'
-  return `${r.name ? r.name + ', здравствуйте!' : 'Здравствуйте!'}\n\nСрок доступа к сообществу закончился, поэтому доступ к закрытому чату сейчас закрыт.\n\nБудем рады видеть вас снова! Для вас доступна подписка за 500 ₽ в месяц. Эта цена закрепляется за вами для последующих продлений, в том числе при возвращении после перерыва.\n\nНовый оплаченный период начнётся с момента успешной оплаты. На странице Prodamus вы сможете проверить условия и подтвердить ежемесячное автопродление. После подтверждения оплаты бот восстановит доступ и пришлёт ссылку для вступления.\n\nЕсли вы уже оплатили, повторно платить не нужно — напишите в поддержку.`
+  const price = r.amount ? `${r.amount} ₽ в месяц` : 'вашему прежнему тарифу'
+  if (r.billingUnverified) return (r.name ? r.name + ', здравствуйте!' : 'Здравствуйте!') + `\n\nСейчас вас нет в закрытом чате сообщества. Перед новой оплатой нужно проверить прежнюю подписку и закреплённую цену. Напишите в поддержку по кнопке ниже — мы сверим их и поможем вернуться. Если вы уже оплатили, повторно платить не нужно.`
+  if (r.alreadyAbsent) return (r.name ? r.name + ', здравствуйте!' : 'Здравствуйте!') + `\n\nПрежнее автопродление завершено. Будем рады видеть вас снова в сообществе!\n\nДля вас доступна подписка по ${price}. Нажмите кнопку ниже, чтобы оформить её. Новый оплаченный период начнётся с момента успешной оплаты. После подтверждения бот пришлёт ссылку для вступления в чат.\n\nЕсли вы уже оплатили, повторно платить не нужно — напишите в поддержку.`
+  return `${r.name ? r.name + ', здравствуйте!' : 'Здравствуйте!'}\n\nСрок доступа к сообществу закончился, поэтому доступ к закрытому чату сейчас закрыт.\n\nДля возвращения доступна подписка по ${price}. Новый оплаченный период начнётся с момента успешной оплаты. После подтверждения бот восстановит доступ и пришлёт ссылку для вступления.\n\nЕсли вы уже оплатили, повторно платить не нужно — напишите в поддержку.`
 }
 
 // All writes happen in the API process. Checkpoints survive retries and PM2 restarts.
@@ -45,7 +59,7 @@ export function createOffboardingService({ list, users, get, create, patch, tele
     for (const recipient of recipients) {
       let token, telegramId, stage = 'identity', locked = false
       const held = new Set()
-      const summary = { name: recipient.name, username: '@' + recipient.username, amount: 500, months: 1 }
+      const summary = { name: recipient.name, username: '@' + recipient.username }
       if (recipient.providerPlanIds.length) summary.previousProviderPlans = recipient.providerPlanIds
       try {
         telegramId = resolveOffboardingRecipient(recipient, list(), users())
@@ -60,6 +74,7 @@ export function createOffboardingService({ list, users, get, create, patch, tele
           if (related.some(j => j.lifetime)) return 'lifetime_access'
           if (related.some(j => j.paid && paidUntil(j) === null)) return 'paid_date_unknown'
           if (related.some(j => j.paid && paidUntil(j) > now())) return 'paid_access_remaining'
+          if (related.some(j => j.paid && j.lastChargeFailure?.verified && j.lastChargeFailure.dueAt === paidUntil(j) && j.lastChargeFailure.blockedUntil > now() && accessUntil(j) > now())) return 'billing_retry_hold'
           return null
         }
         let reason = protectedReason()
@@ -72,25 +87,28 @@ export function createOffboardingService({ list, users, get, create, patch, tele
         reason = protectedReason()
         if (reason) { results.push({ ...summary, status: 'protected', reason }); continue }
         const oldCards = owned().filter(j => j.paid)
+        const selected = offboardingPlan(oldCards)
+        if (selected) { summary.amount = selected.amount; summary.months = selected.months }
         const alreadyAbsent = !oldCards.length && recipient.reconcileAbsent && member.status === 'left'
         const billingUnverified = alreadyAbsent && !recipient.providerCompleted
         if (!oldCards.length && !alreadyAbsent) throw Error('paid_history_not_found')
+        if (!selected && !billingUnverified) throw Error('price_lock_needs_review')
         if (alreadyAbsent) summary.providerCancellation = billingUnverified ? 'not_verified' : 'owner_confirmed_completed'
         const existing = owned().find(j => j.recovery?.campaignId === input.campaignId)
         if (existing) {
           token = existing.token
-          if (existing.recovery.operation !== 'offboard' || existing.recovery.planId !== '2611880' || existing.recovery.amount !== 500) throw Error('campaign_conflict')
+          if (existing.recovery.operation !== 'offboard' || existing.recovery.planId !== selected?.planId || existing.recovery.amount !== selected?.amount) throw Error('campaign_conflict')
           if (Boolean(existing.recovery.billingUnverified) !== billingUnverified) throw Error('campaign_conflict')
           const state = existing.recovery.delivery?.state
           if (['delivered', 'sending', 'delivery_unknown'].includes(state)) {
             results.push({ ...summary, status: state === 'delivered' ? (billingUnverified ? 'already_absent_already_sent' : 'already_sent') : 'delivery_unknown' }); continue
           }
         }
-        if (!execute) { results.push({ ...summary, status: 'preview', text: offboardingMessage({ ...recipient, billingUnverified, alreadyAbsent }) }); continue }
-        const r = { ...recipient, billingUnverified, alreadyAbsent, telegramId, planId: '2611880', amount: 500, months: 1, tariffId: '1m' }
+        if (!execute) { results.push({ ...summary, status: 'preview', text: offboardingMessage({ ...recipient, ...selected, billingUnverified, alreadyAbsent }) }); continue }
+        const r = { ...recipient, ...selected, billingUnverified, alreadyAbsent, telegramId }
         if (!token) {
           token = create({ name: recipient.name || member.user.first_name || '', phone: recipient.phone, telegram: '@' + recipient.username, tariffId: '1m' })
-          patch(token, { tgUserId: telegramId, recovery: { operation: 'offboard', campaignId: input.campaignId, planId: r.planId, amount: 500, months: 1,
+          patch(token, { tgUserId: telegramId, recovery: { operation: 'offboard', campaignId: input.campaignId, planId: r.planId, amount: r.amount, months: r.months,
             createdAt: now(), supersedes: oldCards.map(j => j.token), graceGrantedAt: now(), graceUntil: now(), ...(billingUnverified ? { billingUnverified: true } : {}),
             ...(alreadyAbsent && recipient.providerCompleted ? { providerCompletionConfirmedAt: now(), providerCompletionSource: 'owner' } : {}) } })
         }
@@ -157,13 +175,13 @@ export function createOffboardingService({ list, users, get, create, patch, tele
           results.push({ ...summary, status: 'paid_during_removal', reason }); continue
         }
         for (const card of owned()) patch(card.token, { inChat: false, ...(card.paid ? { accessClosedFor: paidUntil(card), accessClosedAt: now(), leftAt: now() } : {}) })
-        closeUser(telegramId, now())
+        closeUser(telegramId, now(), r)
         update(token, { closedAt: now() })
         stage = 'telegram_send'
         update(token, { delivery: { state: 'sending', attemptedAt: now() } })
         try {
           const sent = await telegram('sendMessage', { chat_id: Number(telegramId), text: offboardingMessage(r), reply_markup: { inline_keyboard: [
-            ...(!billingUnverified ? [[{ text: 'Вернуться за 500 ₽ в месяц', url: get(token).recovery.url }]] : []), [{ text: 'Поддержка', callback_data: 'u:support' }],
+            ...(!billingUnverified ? [[{ text: `Вернуться за ${r.amount} ₽ в месяц`, url: get(token).recovery.url }]] : []), [{ text: 'Поддержка', callback_data: 'u:support' }],
           ] } })
           if (!sent?.message_id) throw Error('message_not_confirmed')
           update(token, { delivery: { state: 'delivered', sentAt: now(), messageId: sent.message_id } })

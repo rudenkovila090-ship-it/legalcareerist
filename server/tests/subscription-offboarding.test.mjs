@@ -41,7 +41,7 @@ test('an explicit operator Telegram ID still cannot override conflicting saved i
   assert.throws(() => resolveOffboardingRecipient(r, [], [{ id: '900000099', username: recipient.username }]), /identity_ambiguous/)
   assert.throws(() => offboardingRecipient({ ...recipient, telegramId: '@synthetic' }), /invalid_telegram_id/)
 })
-test('operator provider IDs describe old contracts and never replace the offered monthly 500 plan', async () => {
+test('operator provider IDs describe old contracts and never replace the locked price', async () => {
   assert.deepEqual(offboardingRecipient({ ...recipient, providerPlanIds: ['2854597', '2854597'] }).providerPlanIds, ['2854597'])
   assert.throws(() => offboardingRecipient({ ...recipient, providerPlanIds: ['999999'] }), /invalid_provider_plans/)
   assert.throws(() => offboardingRecipient({ ...recipient, providerPlanIds: ['__proto__'] }), /invalid_provider_plans/)
@@ -49,7 +49,31 @@ test('operator provider IDs describe old contracts and never replace the offered
   const f = fixture(); f.input.recipients[0] = { ...recipient, providerPlanIds: ['2854597'] }
   assert.equal((await f.work(f.input, true)).results[0].status, 'removed_and_sent')
   assert.deepEqual(f.fresh().recovery.previousProviderPlanIds, ['2854597'])
-  assert.equal(f.fresh().recovery.planId, '2611880'); assert.equal(f.fresh().recovery.amount, 500)
+  assert.equal(f.fresh().recovery.planId, '2854597'); assert.equal(f.fresh().recovery.amount, 690)
+})
+test('a failed 350 renewal cannot be converted into a 500 return offer', async () => {
+  const f = fixture({ old: { payments: [{ at: now - 32 * DAY, amount: 350, subscriptionId: '2611878' }],
+    priceLock: { amount: 350, subscriptionId: '2611878' }, lastChargeFailure: { verified: true, code: 'system_error', attempt: 9 } } })
+  const report = await f.work(f.input, true)
+  assert.equal(report.results[0].status, 'removed_and_sent')
+  assert.equal(f.fresh().recovery.amount, 350)
+  assert.equal(f.fresh().recovery.planId, '2611878')
+})
+test('a verified retry restriction prevents manual exclusion while the payment hold is open', async () => {
+  const f = fixture({ old: { nextPaymentAt: now - DAY,
+    lastChargeFailure: { verified: true, dueAt: now - DAY, code: 'system_error', attempt: 9, blockedUntil: now + DAY } } })
+  const report = await f.work(f.input, true)
+  assert.equal(report.results[0].reason, 'billing_retry_hold')
+  assert.equal(f.calls.includes('banChatMember'), false)
+  assert.equal(f.calls.includes('provider'), false)
+})
+test('500 return price is available after a confirmed voluntary cancellation of 690', async () => {
+  const f = fixture({ old: { status: 'cancelled', cancellation: { confirmed: true, source: 'bot' },
+    retentionOffer: { policy: 'monthly_500', baseSubscriptionId: '2854597', amountMinor: 50000 } } })
+  const report = await f.work(f.input, true)
+  assert.equal(report.results[0].status, 'removed_and_sent')
+  assert.equal(f.fresh().recovery.planId, '2611880')
+  assert.equal(f.fresh().recovery.amount, 500)
 })
 test('a missing imported phone still requires a live matching Telegram username', async () => {
   const f = fixture({ old: { phone: '' } })
@@ -95,7 +119,7 @@ test('missing payment history never permits removing a current member or claimin
     assert.equal(f.closed(), 0)
   }
 })
-test('owner-confirmed completion lets an absent contact receive a 500 checkout without inventing a provider API confirmation', async () => {
+test('owner-confirmed completion cannot invent a 500 price without payment history', async () => {
   const messages = []
   const f = fixture({ member: { status: 'left', user: { id: Number(id), username: recipient.username } }, onSend: body => messages.push(body) })
   delete f.cards.old
@@ -104,24 +128,15 @@ test('owner-confirmed completion lets an absent contact receive a 500 checkout w
   const notice = structuredClone(f.fresh())
   f.input = { campaignId: 'synthetic-confirmed-return', recipients: [{ ...recipient, telegramId: id, reconcileAbsent: true, providerCompleted: true }] }
   const report = await f.work(f.input, true)
-  assert.equal(report.sent, 1)
-  assert.equal(report.results[0].status, 'already_absent_link_sent')
-  assert.equal(report.results[0].providerCancellation, 'owner_confirmed_completed')
-  const linked = Object.values(f.cards).find(j => j.recovery?.campaignId === f.input.campaignId)
-  assert.equal(linked.paid, false); assert.equal(linked.payments, undefined)
-  assert.equal(linked.recovery.providerStoppedAt, undefined)
-  assert.equal(linked.recovery.providerCompletionSource, 'owner')
-  assert.equal(linked.recovery.providerCompletionConfirmedAt, now)
-  assert.equal(linked.recovery.url, 'https://example.invalid/PERSONAL')
+  assert.equal(report.sent, 0)
+  assert.equal(report.results[0].reason, 'price_lock_needs_review')
   assert.deepEqual(f.cards[notice.token], notice)
-  assert.equal(messages.length, 2)
+  assert.equal(messages.length, 1)
   assert.ok(!messages[0].reply_markup.inline_keyboard.flat().some(b => b.url))
-  assert.equal(messages[1].reply_markup.inline_keyboard[0][0].url, linked.recovery.url)
-  assert.ok(messages[1].text.includes('Прежнее автопродление завершено'))
   assert.equal(f.calls.filter(c => c === 'provider').length, 0)
   assert.equal(f.calls.filter(c => c === 'banChatMember').length, 0)
-  assert.equal((await f.work(f.input, true)).results[0].status, 'already_sent')
-  assert.equal(messages.length, 2)
+  assert.equal((await f.work(f.input, true)).results[0].reason, 'price_lock_needs_review')
+  assert.equal(messages.length, 1)
 })
 test('completion confirmation cannot skip provider cancellation for actual old paid cards', async () => {
   const f = fixture({ stop: false })
@@ -141,7 +156,7 @@ test('owner-confirmed completion of a specified historical contract closes acces
   assert.deepEqual(f.cards.old.payments, history)
   assert.equal(f.fresh().recovery.providerCompletionSource, 'owner')
   assert.deepEqual(f.fresh().recovery.providerCompletionPlanIds, ['2854597'])
-  assert.equal(f.fresh().recovery.planId, '2611880')
+  assert.equal(f.fresh().recovery.planId, '2854597')
 })
 test('a completion declaration cannot cover another recorded contract or several unidentified cards', async () => {
   const mismatch = fixture({ stop: false })
@@ -190,7 +205,7 @@ test('provider rejection prevents removal, tags and invitation', async () => {
   assert.equal(r.results[0].stage, 'provider_stop'); assert.equal(f.closed(), 0); assert.equal(f.calls.includes('banChatMember'), false)
   assert.equal(hasAccess(f.cards.old, now), true); assert.equal(f.cards.old.offboardingHoldUntil, undefined)
 })
-test('successful exclusion closes free grace, preserves all money history and sends one 500 offer', async () => {
+test('successful exclusion closes free grace and preserves all money history', async () => {
   const f = fixture(), old = structuredClone(f.cards.old)
   assert.equal(hasAccess(old, now), true)
   assert.equal((await f.work(f.input, true)).results[0].status, 'removed_and_sent')

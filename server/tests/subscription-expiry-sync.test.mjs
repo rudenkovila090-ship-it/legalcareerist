@@ -41,6 +41,23 @@ test('card block preserves an extra 24 hours after the 72-hour estimated window 
   const later=verifiedChargeFailure(j,body,due+7*DAY)
   assert.equal(later.blockedUntil,due+6*DAY);j.lastChargeFailure=later;assert.equal(accessUntil(j),due+7*DAY)
 })
+test('repeated signed system_error holds access for reconciliation, but the first error does not',()=>{
+  const j=base(),body=failure(due+3*DAY)
+  body.subscription.last_attempt='no'
+  const first=verifiedChargeFailure(j,body,due+3*DAY)
+  assert.equal(first.blockedUntil,0)
+  j.lastChargeFailure=first
+  body.subscription.current_attempt='3'
+  body.date=new Date(due+3*DAY+HOUR).toISOString()
+  const third=verifiedChargeFailure(j,body,due+3*DAY+HOUR)
+  assert.equal(third.blockedUntil,due+6*DAY+HOUR)
+  j.lastChargeFailure=third
+  assert.equal(accessUntil(j),due+7*DAY+HOUR)
+  assert.equal(j.nextPaymentAt,due)
+  body.subscription.current_attempt='9'
+  body.date=new Date(due+4*DAY).toISOString()
+  assert.equal(verifiedChargeFailure(j,body,due+4*DAY).blockedUntil,third.blockedUntil)
+})
 test('the block extension never carries to another period or an unverified error',()=>{
   const j=base();j.lastChargeFailure={verified:false,dueAt:due,blockedUntil:due+8*DAY};assert.equal(accessUntil(j),due+3*DAY)
   j.lastChargeFailure.verified=true;j.lastChargeFailure.dueAt=due-DAY;assert.equal(accessUntil(j),due+3*DAY)
