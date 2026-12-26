@@ -1,14 +1,14 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createTariffChange,tariffChangeStart} from '../lib/tariffChange.js'
+import {createTariffChange,tariffChangeStart,cardReplacementTerms} from '../lib/tariffChange.js'
 import {hasAccess} from '../lib/subscriptionAccess.js'
 import {retentionOfferView} from '../lib/subscriptionRetention.js'
 import {createAccessEndingReminders} from '../lib/subscriptionRetention.js'
 const now=Date.parse('2026-12-17T12:00:00Z'),end=now+10*86400000+22000,id='900008108'
 function fixture(extra={}) {
- let journal={},rows=[{token:'old',tgUserId:id,paid:true,tariffId:'1m',status:'active',nextPaymentAt:end,payments:[{amount:690}]}],stops=0,links=0
- const f=createTariffChange({load:()=>structuredClone(journal),save:v=>journal=structuredClone(v),list:()=>rows,create:v=>{rows.push({...v,token:'new',paid:false});return 'new'},patch:(t,v)=>Object.assign(rows.find(j=>j.token===t),v),stop:async()=>{stops++;return{confirmed:true}},checkout:async()=>{links++;return 'https://payform.ru/test'},tariffs:{'1m':{price:690,months:1,subscription:1},'3m':{price:1770,months:3,subscription:3}},now:()=>now,...extra})
- return{prepare:()=>f(id,'3m',{firstName:'Synthetic'}),choose:(t,options)=>f(id,t,{},options),rows:()=>rows,stops:()=>stops,links:()=>links}
+ let journal={},rows=extra.rows||[{token:'old',tgUserId:id,paid:true,tariffId:'1m',status:'active',nextPaymentAt:end,payments:[{amount:690}]}],stops=0,links=0,lastCheckout
+ const f=createTariffChange({load:()=>structuredClone(journal),save:v=>journal=structuredClone(v),list:()=>rows,create:v=>{rows.push({...v,token:'new',paid:false});return 'new'},patch:(t,v)=>Object.assign(rows.find(j=>j.token===t),v),stop:async()=>{stops++;return{confirmed:true}},checkout:async v=>{links++;lastCheckout=v;return 'https://payform.ru/test'},tariffs:{'1m':{price:690,months:1,subscription:1},'3m':{price:1770,months:3,subscription:3}},now:()=>now,...extra})
+ return{prepare:()=>f(id,'3m',{firstName:'Synthetic'}),choose:(t,options)=>f(id,t,{},options),rows:()=>rows,stops:()=>stops,links:()=>links,checkout:()=>lastCheckout}
 }
 test('change preserves paid history, starts after paid end and prepares a new unpaid checkout',async()=>{
  const f=fixture(),r=await f.prepare();assert.equal(r.startsAt,Math.ceil(end/60000)*60000);assert.equal(f.stops(),1);assert.equal(f.links(),1);assert.deepEqual(f.rows()[0].payments,[{amount:690}]);assert.equal(f.rows()[0].nextPaymentAt,end);assert.equal(f.rows()[1].paid,false);assert.equal(f.rows()[1].checkoutQuote.amount,1770)
@@ -29,6 +29,28 @@ test('card replacement permits the same tariff but only after explicit confirmat
 })
 test('card replacement does not silently reprice a discounted current plan',async()=>{
  const f=fixture({list:()=>[{token:'old',tgUserId:id,paid:true,tariffId:'1m',status:'active',nextPaymentAt:end,priceLock:{amount:350}}]})
+ await assert.rejects(f.choose('1m',{purpose:'card_change'}),/card_price_needs_review/)
+ assert.equal(f.stops(),0);assert.equal(f.links(),0)
+})
+test('card replacement preserves a verified historical monthly price even without a public tariff ID',async()=>{
+ const rows=[{token:'old',tgUserId:id,paid:true,tariffId:null,status:'active',nextPaymentAt:end,priceLock:{amount:350,subscriptionId:'2611878'},payments:[{amount:350,subscriptionId:'2611878'}]}]
+ const tariffs={'1m':{price:690,months:1,subscription:2854597},'3m':{price:1770,months:3,subscription:3005286}}
+ assert.deepEqual(cardReplacementTerms(rows,id,tariffs),{tariffId:'1m',amount:350,months:1,subscriptionId:'2611878'})
+ const f=fixture({rows,tariffs})
+ await f.choose('1m',{purpose:'card_change'})
+ assert.equal(f.checkout().lockedPlan.amount,350)
+ assert.equal(f.checkout().lockedPlan.subscriptionId,'2611878')
+ assert.deepEqual(f.rows()[1].checkoutQuote,{amount:350,months:1,subscriptionId:'2611878',quotedAt:now})
+ assert.equal(f.stops(),1)
+})
+test('card replacement preserves a verified historical three-month price',()=>{
+ const rows=[{tgUserId:id,paid:true,nextPaymentAt:end,priceLock:{amount:1350,subscriptionId:'2854589'}}]
+ assert.equal(cardReplacementTerms(rows,id,{'1m':{months:1},'3m':{months:3}}).tariffId,'3m')
+ assert.equal(cardReplacementTerms(rows,id,{'1m':{months:1},'3m':{months:3}}).amount,1350)
+})
+test('ambiguous or mismatched historical prices cannot create a replacement charge',async()=>{
+ const rows=[{token:'old',tgUserId:id,paid:true,nextPaymentAt:end,priceLock:{amount:350,subscriptionId:'2611880'}}]
+ const f=fixture({rows})
  await assert.rejects(f.choose('1m',{purpose:'card_change'}),/card_price_needs_review/)
  assert.equal(f.stops(),0);assert.equal(f.links(),0)
 })

@@ -452,6 +452,8 @@ export const claimRetentionOffer = () => api<{ offer: NonNullable<SubscriptionIn
 export const retentionCheckout = () => api<{ url: string }>('/api/account/subscription/retention', { method: 'POST', body: JSON.stringify({ action: 'checkout' }) })
 /** Запрос смены карты: уходит в чат поддержки с данными подписки. */
 export const requestCardChange = () => api<{ notified: boolean }>('/api/account/subscription/card', { method: 'POST', body: '{}' })
+export const previewCardChange = () => api<{ amount: number; months: number; startsAt: number | null }>('/api/account/subscription/card', { method: 'POST', body: JSON.stringify({ action: 'preview' }) })
+export const checkoutCardChange = () => api<{ url: string; amount: number; startsAt: number | null }>('/api/account/subscription/card', { method: 'POST', body: JSON.stringify({ action: 'checkout' }) })
 
 export const renewLockedSubscription = () => api<{ url: string }>('/api/account/subscription/renew', { method: 'POST', body: '{}' })
 

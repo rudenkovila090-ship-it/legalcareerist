@@ -61,7 +61,7 @@ import cors from 'cors'
 import multer from 'multer'
 import { createPaymentLink, TARIFFS, tariffIdBySubscriptionId, createProductPaymentLink, MATERIALS, setSubscriptionActivity, createEventPaymentLink, allSecretKeys, payformSummary } from './lib/prodamus.js'
 import { HmacHelper } from './lib/hmac.js'
-import { createTariffChange, tariffChangeStart } from './lib/tariffChange.js'
+import { createTariffChange, tariffChangeStart, cardReplacementTerms } from './lib/tariffChange.js'
 import { createPaymentOptionsOutreach } from './lib/paymentOptionsOutreach.js'
 import { createPendingJoin, createOrphanJoin, listJoins, setTgUserId, removeJoin, findJoinForPayment, findPaidJoin, recordPayment, setSubscriptionActive, markReminded, getJoin, setCancelReason, setJoinField, patchJoin, extendSubscription, createLifetimeJoin } from './lib/store.js'
 import { normalizePhone, createJsonStore } from './lib/jsonStore.js'
@@ -1648,12 +1648,28 @@ app.post('/api/account/subscription/cancel', async (req, res) => {
   res.json({ ok: true, confirmed, test, endsAt: endsAt ?? null })
 })
 
-/**
- * Смена карты: запрос в поддержку. Самостоятельная замена реквизитов через API провайдера пока не подтверждена.
- */
 app.post('/api/account/subscription/card', async (req, res) => {
   const cfg = requireAccount(req, res)
   if (!cfg) return
+  if (['preview', 'checkout'].includes(req.body?.action)) {
+    if (!cfg.tgId) return res.status(409).json({ ok: false, error: 'telegram_link_required' })
+    try {
+      const cards = listJoins(), terms = cardReplacementTerms(cards, cfg.tgId, TARIFFS)
+      const startsAt = tariffChangeStart(cards, cfg.tgId)
+      if (req.body.action === 'preview') return res.json({ ok: true, amount: terms.amount, months: terms.months, startsAt })
+      if (hitLimit(subscriptionAttempts, `card-checkout:${cfg.login}`, 3, HOUR_MS)) return res.status(429).json({ ok: false, error: 'too_many_attempts' })
+      const bot = getBotUser(cfg.tgId)
+      const prepared = await prepareTariffChange(cfg.tgId, terms.tariffId, {
+        firstName: bot?.firstName || cfg.name || '', lastName: bot?.lastName || '', username: String(bot?.username || '').replace(/^@/, ''),
+        phone: cfg.phone, email: cfg.email,
+      }, { purpose: 'card_change' })
+      return res.json({ ok: true, url: prepared.url, amount: terms.amount, startsAt: prepared.startsAt })
+    } catch (error) {
+      const known = ['card_plan_unknown', 'card_price_needs_review', 'subscription_period_unknown', 'future_tariff_already_paid', 'billing_period_changed', 'checkout_already_prepared', 'paid_period_ending_retry', 'provider_cancellation_unconfirmed']
+      return res.status(409).json({ ok: false, error: known.includes(error.message) ? error.message : 'card_change_unavailable' })
+    }
+  }
+  // Compatibility for an already opened cabinet tab using the earlier support-only button.
   if (hitLimit(subscriptionAttempts, `k:${cfg.login}`, 3, 24 * HOUR_MS)) return res.status(429).json({ ok: false, error: 'too_many_attempts' })
   const sub = subscriptionDetails(cfg.tgId, cfg.email)
   if (sub.status === 'none') return res.status(404).json({ ok: false, error: 'no_subscription' })
@@ -4695,28 +4711,30 @@ console.log(`[mail] почта для писем клиентам: ${mailConfigu
 const tariffChangesStore=createJsonStore('tariff-change-requests.json')
 const prepareTariffChange=createTariffChange({load:()=>tariffChangesStore.load(),save:v=>tariffChangesStore.save(v),list:listJoins,create:createPendingJoin,patch:patchJoin,tariffs:TARIFFS,
   stop:(join,purpose)=>cancelSubscription(join,purpose==='card_change'?'Переоформление подписки с новой карты':'Смена тарифа по запросу участника',{source:purpose}),
-  checkout:({tariff,token,id,user,startsAt,expiresAt})=>createPaymentLink({tariffId:tariff,checkoutToken:token,tgUserId:id,name:[user.firstName,user.lastName].filter(Boolean).join(' '),telegram:user.username?'@'+user.username:'',phone:user.phone,email:user.email,startsAt,expiresAt,urlSuccess:`${SITE_URL}/community/success?token=${token}`})
+  checkout:({tariff,token,id,user,startsAt,expiresAt,lockedPlan})=>createPaymentLink({tariffId:tariff,lockedPlan,checkoutToken:token,tgUserId:id,name:[user.firstName,user.lastName].filter(Boolean).join(' '),telegram:user.username?'@'+user.username:'',phone:user.phone,email:user.email,startsAt,expiresAt,urlSuccess:`${SITE_URL}/community/success?token=${token}`})
 })
 function tariffChoicesScreen() { return {text:'Выбери новый срок подписки. Новый период начнётся после текущего оплаченного периода, оплата производится при выборе. Перед оплатой покажем условия перехода.',keyboard:[...Object.entries(TARIFFS).map(([id,t])=>[{text:`${t.period} · ${t.price} ₽`,callback_data:`u:change:${id}`}]),[{text:'Главное меню',callback_data:'u:menu'}]]} }
 async function tariffChangeScreen(chatId,user,tariff,confirmed=false,purpose='tariff_change') {
   if(!Object.hasOwn(TARIFFS,tariff))return tariffChoicesScreen()
   try{
-    const startsAt=tariffChangeStart(listJoins(),chatId),plan=TARIFFS[tariff]
+    const cards=listJoins(),startsAt=tariffChangeStart(cards,chatId),replacement=purpose==='card_change'?cardReplacementTerms(cards,chatId,TARIFFS):null
+    const plan=replacement?{...TARIFFS[tariff],price:replacement.amount}:TARIFFS[tariff]
     if(!confirmed)return {text:`${plan.period} — ${plan.price} ₽ за весь период.\nОплата сейчас. Начало нового периода: ${startsAt?preciseMoscowTime(startsAt):'после подтверждения оплаты'}.\n\nПеред созданием ссылки отключим прежнее автопродление. Если ты не завершишь оплату, прежнее автопродление останется отключённым. Оплаченный доступ сохранится. Новая подписка продлевается автоматически с выбранной периодичностью.`,keyboard:[[{text:'Подтвердить и перейти к оплате',callback_data:`u:changeok:${tariff}`}],[{text:'Назад',callback_data:'u:plans'}]]}
     const result=await prepareTariffChange(chatId,tariff,user,{purpose})
     return {text:`Ссылка готова: ${plan.period}, ${plan.price} ₽. Оплата сейчас. Новый срок начнётся ${result.startsAt?preciseMoscowTime(result.startsAt):'после подтверждения оплаты'}. Ссылка действует 15 минут.`,keyboard:[[{text:'Оплатить выбранный тариф',url:result.url}],[{text:'Поддержка',callback_data:'u:support'}]]}
   }catch(error){const messages={billing_period_changed:'Срок текущей подписки изменился. Дождись окончания срока прежней платёжной ссылки и открой выбор тарифа заново.',future_tariff_already_paid:'Следующий период уже оплачен. Повторная покупка не нужна.',subscription_period_unknown:'Сначала нужно уточнить срок текущей подписки в поддержке.',checkout_already_prepared:'Уже подготовлена ссылка на другой тариф. Заверши оплату по ней или дождись окончания её 15-минутного срока.',tariff_already_active:'Этот тариф уже действует. Выбери другой срок.',paid_period_ending_retry:'Текущий период заканчивается в ближайшую минуту. Открой выбор тарифов после его окончания.',provider_cancellation_unconfirmed:'Не удалось подтвердить отключение прежнего автосписания. Новая платёжная ссылка не создана. Обратись в поддержку.',card_plan_unknown:'Не удалось подтвердить прежний тариф. Обратись в поддержку.',card_price_needs_review:'Для этого тарифа действует особая цена. Поддержка поможет переоформить подписку без её потери.'};return {text:messages[error.message]||'Не удалось подготовить переход. Обратись в поддержку для проверки подписки.',keyboard:[[{text:'Поддержка',callback_data:'u:support'}],[{text:'Тарифы',callback_data:'u:plans'}]]}}
 }
 async function cardChangeScreen(chatId,user,join,confirmed=false) {
-  const plan=TARIFFS[join.tariffId],locked=priceEntitlement(join)
-  if(!plan||!locked?.subscriptionId||Number(locked.amount)!==Number(plan.price)||String(locked.subscriptionId)!==String(plan.subscription))return {text:'Для этой подписки нужно уточнить прежнюю цену и договор Prodamus. Напиши в поддержку. Данные карты в чат не присылай.',keyboard:CHARGE_FAILED_KEYBOARD}
+  let terms
+  try{terms=cardReplacementTerms(listJoins(),chatId,TARIFFS)}catch{return {text:'Для этой подписки нужно уточнить прежнюю цену и договор Prodamus. Напиши в поддержку. Данные карты в чат не присылай.',keyboard:CHARGE_FAILED_KEYBOARD}}
+  const plan=TARIFFS[terms.tariffId]
   if(!confirmed){
     try{
       const startsAt=tariffChangeStart(listJoins(),chatId)
-      return {text:`Смена карты для тарифа «${plan.period}» · ${plan.price} ₽. Prodamus не переносит карту в действующем договоре. Мы отключим старое автосписание и откроем новую защищённую оплату.\n\nОплата с новой карты пройдёт сейчас. ${startsAt?`Новый оплаченный период начнётся ${preciseMoscowTime(startsAt)}. До этого сохранится текущий оплаченный срок.`:'Новый период начнётся после подтверждения оплаты.'}\n\nЕсли не завершить оплату, старое автосписание останется отключённым. При неудачном списании доступ сохраняется до показанной в подписке даты дополнительного времени. Новая подписка будет продлеваться автоматически. Номер карты и коды банка боту не отправляй.`,keyboard:[[{text:'Подтвердить смену карты',callback_data:'r:cardok'}],[{text:'Моя подписка',callback_data:'r:sub'}]]}
+      return {text:`Смена карты для тарифа «${plan.period}» · ${terms.amount} ₽. Prodamus не переносит карту в действующем договоре. Мы отключим старое автосписание и откроем новую защищённую оплату.\n\nОплата с новой карты пройдёт сейчас. ${startsAt?`Новый оплаченный период начнётся ${preciseMoscowTime(startsAt)}. До этого сохранится текущий оплаченный срок.`:'Новый период начнётся после подтверждения оплаты.'}\n\nЕсли не завершить оплату, старое автосписание останется отключённым. При неудачном списании доступ сохраняется до показанной в подписке даты дополнительного времени. Новая подписка будет продлеваться автоматически. Номер карты и коды банка боту не отправляй.`,keyboard:[[{text:'Подтвердить смену карты',callback_data:'r:cardok'}],[{text:'Моя подписка',callback_data:'r:sub'}]]}
     }catch(error){return {text:error.message==='future_tariff_already_paid'?'Следующий период уже оплачен. Ещё одну подписку оформлять не нужно.':error.message==='subscription_period_unknown'?'Нужно уточнить срок текущей подписки в поддержке.':'Не удалось подготовить смену карты. Обратись в поддержку.',keyboard:CHARGE_FAILED_KEYBOARD}}
   }
-  const result=await tariffChangeScreen(chatId,user,join.tariffId,true,'card_change')
+  const result=await tariffChangeScreen(chatId,user,terms.tariffId,true,'card_change')
   if(result.keyboard?.[0]?.[0]?.url)result.text=result.text.replace('Ссылка готова:','Ссылка для оплаты с новой карты готова:')
   return result
 }
@@ -4741,7 +4759,7 @@ const ownerPaymentOptions = createPaymentOptionsOutreach({
 })
 if(BOT_TOKEN && process.env.TEST_HOOKS!=='1')setInterval(()=>afterResponse('owner-payment-options',()=>ownerPaymentOptions.process()),30000).unref()
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:1, residentRegistry:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:newcomerGuideReady(), subscriptionRecovery: 1, subscriptionOffboarding: 3, subscriptionExpiry: 4, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
+app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:2, residentRegistry:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:newcomerGuideReady(), subscriptionRecovery: 1, subscriptionOffboarding: 3, subscriptionExpiry: 4, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
 
 const subscriptionOperations = {
   telegram: async (method, body) => {

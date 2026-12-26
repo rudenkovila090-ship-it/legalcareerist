@@ -1,5 +1,21 @@
 import {accessUntil} from './subscriptionAccess.js'
+import {HISTORICAL_PLANS,priceEntitlement} from './subscriptionPricing.js'
 const realCards=(cards,id)=>cards.filter(j=>String(j.tgUserId || '')===String(id)&&j.paid&&!j.complimentary&&!j.eventGift&&!j.lifetime)
+export function cardReplacementTerms(cards,id,tariffs) {
+  const owned=realCards(cards,id)
+  if(!owned.length)throw Error('card_plan_unknown')
+  const latest=Math.max(...owned.map(j=>Number(j.nextPaymentAt)||0))
+  const current=owned.filter(j=>Number(j.nextPaymentAt)===latest)
+  const plans=current.map(j=>priceEntitlement(j))
+  if(plans.some(p=>!p?.subscriptionId||!(Number(p.amount)>0)||p.needsProviderPlanReview))throw Error('card_price_needs_review')
+  const distinct=new Set(plans.map(p=>`${p.subscriptionId}:${p.amount}`))
+  if(distinct.size!==1)throw Error('card_price_needs_review')
+  const locked=plans[0],historical=HISTORICAL_PLANS[String(locked.subscriptionId)]
+  if(!historical||Number(historical.price)!==Number(locked.amount))throw Error('card_price_needs_review')
+  const tariffId=Object.keys(tariffs).find(key=>Number(tariffs[key].months)===historical.months)
+  if(!tariffId)throw Error('card_plan_unknown')
+  return {tariffId,amount:Number(locked.amount),months:historical.months,subscriptionId:String(locked.subscriptionId)}
+}
 export function tariffChangeStart(cards,id,now=Date.now()) {
   const owned=realCards(cards,id)
   if(owned.some(j=>j.tariffChange?.startsAt>now))throw Error('future_tariff_already_paid')
@@ -22,10 +38,11 @@ export function createTariffChange({load,save,list,create,patch,stop,checkout,ta
         if(previous.tariff!==tariff||previous.purpose&&previous.purpose!==purpose)throw Error('checkout_already_prepared')
         return previous
       }
-      const plan=tariffs[tariff]
+      const replacement=purpose==='card_change'?cardReplacementTerms(cards,id,tariffs):null
+      if(replacement&&replacement.tariffId!==tariff)throw Error('card_plan_unknown')
+      const plan=replacement?{...tariffs[tariff],price:replacement.amount,subscription:replacement.subscriptionId}:tariffs[tariff]
       if(purpose==='card_change'){
-        if(!owned.some(j=>j.tariffId===tariff))throw Error('card_plan_unknown')
-        if(owned.some(j=>j.tariffId===tariff&&j.priceLock?.amount>0&&Number(j.priceLock.amount)!==Number(plan.price)))throw Error('card_price_needs_review')
+        if(!owned.length)throw Error('card_plan_unknown')
       }else if(owned.some(j=>j.status==='active'&&j.tariffId===tariff&&j.nextPaymentAt>now()))throw Error('tariff_already_active')
       const expiresAt=Math.floor(Math.min(now()+15*60000,startsAt || Infinity)/60000)*60000
       if(expiresAt-now()<60000)throw Error('paid_period_ending_retry')
@@ -39,7 +56,7 @@ export function createTariffChange({load,save,list,create,patch,stop,checkout,ta
       patch(token,{tgUserId:String(id),tariffChange:record,checkoutQuote:{amount:plan.price,months:plan.months,subscriptionId:String(plan.subscription),quotedAt:now()}})
       const staged={...record,token}
       const current=load();current[id]=staged;save(current)
-      const url=await checkout({...staged,id,user,plan})
+      const url=await checkout({...staged,id,user,plan,...(replacement?{lockedPlan:{subscriptionId:replacement.subscriptionId,amount:replacement.amount}}:{})})
       const fresh=load();fresh[id]={...staged,url};save(fresh)
       return fresh[id]
     }finally{busy.delete(String(id))}

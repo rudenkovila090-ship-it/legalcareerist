@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { renewLockedSubscription, cancelSubscription, claimRetentionOffer, retentionCheckout, fetchEvents, fetchSubscription, linkTelegram, requestCardChange, unlinkTelegram, type CabinetEvent, type CabinetUser, type SubscriptionInfo } from '../../lib/cabinet'
+import { renewLockedSubscription, cancelSubscription, claimRetentionOffer, retentionCheckout, fetchEvents, fetchSubscription, linkTelegram, previewCardChange, checkoutCardChange, unlinkTelegram, type CabinetEvent, type CabinetUser, type SubscriptionInfo } from '../../lib/cabinet'
 import { events as catalogEvents } from '../../data/events'
 import { eventStories } from '../../data/eventStories'
 import { eventDateRange, eventEndTimestamp, eventTimeRange } from '../../lib/eventTime'
@@ -243,6 +243,7 @@ export function StatusSection({ user, onRefresh }: { user: CabinetUser; onRefres
   const [error, setError] = useState('')
   const [done, setDone] = useState<{ kind: 'cancel' | 'card'; text: string } | null>(null)
   const [copied, setCopied] = useState(false)
+  const [cardPreview, setCardPreview] = useState<{ amount: number; months: number; startsAt: number | null } | null>(null)
 
   useEffect(() => {
     let active = true
@@ -265,6 +266,7 @@ export function StatusSection({ user, onRefresh }: { user: CabinetUser; onRefres
   const toggle = (next: 'history' | 'cancel' | 'card') => {
     setPanel((p) => (p === next ? 'none' : next))
     setError('')
+    setCardPreview(null)
   }
 
   async function doRenew() {
@@ -328,17 +330,28 @@ export function StatusSection({ user, onRefresh }: { user: CabinetUser; onRefres
     }
   }
 
-  async function doCard() {
+  async function doCardPreview() {
     setBusy(true)
     setError('')
-    const r = await requestCardChange()
+    const r = await previewCardChange()
     setBusy(false)
     if (!r.ok) {
-      setError(r.error === 'too_many_attempts' ? 'Запрос уже отправлен. Ответ придет в чат поддержки.' : 'Не получилось отправить запрос. Напишите в чат поддержки.')
+      setError(r.error === 'telegram_link_required' ? 'Для самостоятельной смены карты сначала привяжите Telegram к кабинету.' : r.error === 'future_tariff_already_paid' ? 'Следующий период уже оплачен. Новую подписку оформлять не нужно.' : 'Нужно проверить прежнюю подписку и её цену. Напишите в поддержку — новую оплату мы не создавали.')
       return
     }
-    setPanel('none')
-    setDone({ kind: 'card', text: 'Запрос отправлен. Ответ придет в чат поддержки, на почту и в Telegram, если он привязан.' })
+    setCardPreview(r.data)
+  }
+
+  async function doCardCheckout() {
+    setBusy(true)
+    setError('')
+    const r = await checkoutCardChange()
+    setBusy(false)
+    if (!r.ok) {
+      setError(r.error === 'provider_cancellation_unconfirmed' ? 'Не удалось подтвердить отключение старого автосписания. Новая ссылка не создана — обратитесь в поддержку.' : 'Не удалось подготовить оплату с новой карты. Проверьте подписку в поддержке перед повторной попыткой.')
+      return
+    }
+    window.location.assign(r.data.url)
   }
 
   const badge =
@@ -405,7 +418,7 @@ export function StatusSection({ user, onRefresh }: { user: CabinetUser; onRefres
             <div className="mt-6 flex flex-wrap gap-2.5">
               <ActionButton on={panel === 'history'} onClick={() => toggle('history')}>История оплат</ActionButton>
               {sub.canCancel && <ActionButton on={panel === 'cancel'} onClick={() => toggle('cancel')} danger>Отключить автопродление</ActionButton>}
-              {!lifetime && <ActionButton on={panel === 'card'} onClick={() => toggle('card')}>Запросить смену карты</ActionButton>}
+              {!lifetime && <ActionButton on={panel === 'card'} onClick={() => toggle('card')}>Сменить карту</ActionButton>}
               {!sub.retentionOffer && sub.canRenewNow && (status === 'ended' || sub.inGrace || sub.cancelled || sub.oneTime) && (sub.canRenewLocked
                 ? <button type="button" disabled={busy} onClick={() => void doRenew()} className="rounded-full bg-ink px-5 py-2 text-sm font-semibold text-white disabled:opacity-60">Продлить по прежней цене {money(sub.lockedPrice)}</button>
                 : <Link to="/cabinet/support" className="font-semibold underline">Проверить прежнюю цену в поддержке</Link>)}
@@ -459,10 +472,12 @@ export function StatusSection({ user, onRefresh }: { user: CabinetUser; onRefres
         {panel === 'card' && (
           <div className="mt-5 rounded-lg border border-ink/10 p-4">
             <h3 className="text-sm font-semibold">Сменить карту для списаний</h3>
-            <p className="mt-1 text-sm text-ink/70">Для проверки доступного способа смены карты отправьте запрос в поддержку. Не присылайте номер карты, CVV или банковские коды. Платежные данные меняются только безопасным способом Prodamus. Нажмите кнопку: запрос с данными вашей подписки уйдет нам, а ответ придет в чат поддержки, на почту и в Telegram, если он привязан.</p>
+            <p className="mt-1 text-sm text-ink/70">Карту в действующей подписке Prodamus заменить нельзя. Мы проверим вашу закреплённую цену, отключим прежнее автосписание после подтверждения и откроем оплату с новой карты. Номер карты и банковские коды здесь не вводите.</p>
+            {cardPreview && <p className="mt-3 text-sm text-ink/80">Списание с новой карты: <strong>{cardPreview.amount.toLocaleString('ru-RU')} ₽</strong> за {cardPreview.months} мес. Новый оплаченный период начнётся {cardPreview.startsAt ? subscriptionDate(cardPreview.startsAt) : 'после подтверждения оплаты'}. Старый оплаченный срок сохраняется. После подтверждения прежнее автосписание будет отключено, даже если вы не завершите новую оплату.</p>}
             {error && <p role="alert" className="mt-2 text-sm text-red-600">{error}</p>}
             <div className="mt-3 flex flex-wrap gap-2.5">
-              <button type="button" disabled={busy} onClick={() => void doCard()} className="rounded-full bg-ink px-5 py-2 text-sm font-semibold text-white hover:bg-ink/90 disabled:opacity-60">{busy ? 'Отправляем…' : 'Отправить запрос'}</button>
+              <button type="button" disabled={busy} onClick={() => void (cardPreview ? doCardCheckout() : doCardPreview())} className="rounded-full bg-ink px-5 py-2 text-sm font-semibold text-white hover:bg-ink/90 disabled:opacity-60">{busy ? 'Проверяем…' : cardPreview ? 'Подтвердить и перейти к оплате' : 'Проверить условия'}</button>
+              {error && <Link to="/cabinet/support" className="rounded-full border border-ink/15 px-5 py-2 text-sm font-semibold text-ink/70 hover:text-ink">Поддержка</Link>}
               <button type="button" onClick={() => setPanel('none')} className="rounded-full border border-ink/15 px-5 py-2 text-sm font-semibold text-ink/70 hover:text-ink">Отмена</button>
             </div>
           </div>
