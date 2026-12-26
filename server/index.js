@@ -16,6 +16,7 @@ import { prepareRetentionOffer, retentionOfferView, matchingRetentionPayment, cr
 import { retentionPlans } from './lib/subscriptionPricing.js'
 import { resolveRecoveryPayment, createRecoveryService, validRecoveryRequest } from './lib/subscriptionRecovery.js'
 import { createOffboardingService, offboardingRecipient, resolveOffboardingRecipient } from './lib/subscriptionOffboarding.js'
+import { createCardChangeOutreach } from './lib/cardChangeOutreach.js'
 import { createOwnerDeadline, OWNER_DEADLINE } from './lib/ownerDeadline.js'
 import { verifiedChargeFailure, verifiedProviderState, expiryBillingDecision, createPendingPaymentGuard, createExpiryBillingSync, prodamusEventId, createProdamusReplay } from './lib/subscriptionExpirySync.js'
 // Бэкенд-эндпоинт сайта «Карьерный Юрист».
@@ -4713,6 +4714,25 @@ const prepareTariffChange=createTariffChange({load:()=>tariffChangesStore.load()
   stop:(join,purpose)=>cancelSubscription(join,purpose==='card_change'?'Переоформление подписки с новой карты':'Смена тарифа по запросу участника',{source:purpose}),
   checkout:({tariff,token,id,user,startsAt,expiresAt,lockedPlan})=>createPaymentLink({tariffId:tariff,lockedPlan,checkoutToken:token,tgUserId:id,name:[user.firstName,user.lastName].filter(Boolean).join(' '),telegram:user.username?'@'+user.username:'',phone:user.phone,email:user.email,startsAt,expiresAt,urlSuccess:`${SITE_URL}/community/success?token=${token}`})
 })
+const cardChangeOutreachStore=createJsonStore('card-change-outreach.json')
+const deliverDariaCardChangeNotice=createCardChangeOutreach({
+  load:()=>cardChangeOutreachStore.load(),save:state=>cardChangeOutreachStore.save(state),users:listBotUsers,cards:listJoins,tariffs:TARIFFS,
+  verifyChat:async id=>{
+    const response=await telegramFetch('getChat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:Number(id)})})
+    const result=await response.json()
+    if(!response.ok||result.ok!==true||String(result.result?.id)!==String(id))throw Error('card_notice_identity_unavailable')
+    return result.result.username
+  },
+  send:async id=>{
+    const text='Дарья, здравствуйте! Вы обращались к нам по поводу смены карты для подписки на сообщество. Мы исправили эту функцию в боте. Нажмите «Сменить карту» ниже: перед подтверждением бот покажет вашу закреплённую цену и начало нового периода. Оплата с новой карты проходит только на защищённой странице Prodamus. Данные карты и коды банка в чат не отправляйте. Если вопрос уже решён, ничего делать не нужно.'
+    const response=await telegramFetch('sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:Number(id),text,reply_markup:{inline_keyboard:[[{text:'💳 Сменить карту',callback_data:'r:card'}],[{text:'💬 Поддержка',callback_data:'u:support'}]]}})})
+    const result=await response.json().catch(()=>null)
+    return {ok:response.ok&&result?.ok===true,messageId:result?.result?.message_id||null,definitelyNotSent:[400,403,429].includes(response.status)&&result?.ok===false}
+  },
+  notify:async result=>ADMIN_CHAT_ID?sendTelegramMessage(ADMIN_CHAT_ID,result.status==='delivered'
+    ?`✅ Дарье @prostodarias отправлено сообщение о смене карты. Telegram ID ${result.telegramId}, сообщение №${result.messageId}.`
+    :`⚠️ Сообщение Дарье @prostodarias о смене карты не подтверждено: ${result.status}${result.reason?` (${result.reason})`:''}. Проверьте её карточку и чат бота.`,undefined,quiet()):false,
+})
 function tariffChoicesScreen() { return {text:'Выбери новый срок подписки. Новый период начнётся после текущего оплаченного периода, оплата производится при выборе. Перед оплатой покажем условия перехода.',keyboard:[...Object.entries(TARIFFS).map(([id,t])=>[{text:`${t.period} · ${t.price} ₽`,callback_data:`u:change:${id}`}]),[{text:'Главное меню',callback_data:'u:menu'}]]} }
 async function tariffChangeScreen(chatId,user,tariff,confirmed=false,purpose='tariff_change') {
   if(!Object.hasOwn(TARIFFS,tariff))return tariffChoicesScreen()
@@ -4759,7 +4779,7 @@ const ownerPaymentOptions = createPaymentOptionsOutreach({
 })
 if(BOT_TOKEN && process.env.TEST_HOOKS!=='1')setInterval(()=>afterResponse('owner-payment-options',()=>ownerPaymentOptions.process()),30000).unref()
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:2, residentRegistry:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:newcomerGuideReady(), subscriptionRecovery: 1, subscriptionOffboarding: 3, subscriptionExpiry: 4, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
+app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:2, cardChangeOutreach:1, residentRegistry:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:newcomerGuideReady(), subscriptionRecovery: 1, subscriptionOffboarding: 3, subscriptionExpiry: 4, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
 
 const subscriptionOperations = {
   telegram: async (method, body) => {
@@ -5447,6 +5467,8 @@ async function pollTelegramUpdates() {
 if (BOT_TOKEN && process.env.TELEGRAM_POLLING !== '0') {
   pollTelegramUpdates()
 }
+
+if(BOT_TOKEN&&process.env.TEST_HOOKS!=='1')setInterval(()=>afterResponse('daria-card-change-notice',deliverDariaCardChangeNotice),30000).unref()
 
 setInterval(() => afterResponse('resident-reminders-24h', sendAutoResidentReminders), 60000).unref()
 setInterval(() => afterResponse('access-ending-reminders', sendAccessEndingReminders), 60000).unref()
