@@ -34,7 +34,11 @@ export function offboardingPlan(cards) {
   if (unique.size !== 1) return null
   const price = priced[0], plan = HISTORICAL_PLANS[price.subscriptionId]
   if (!plan || plan.price !== price.amount || plan.months !== 1 || price.needsProviderPlanReview) return null
-  const voluntary = cards.every(j => j.cancellation?.confirmed && ['bot', 'website', 'owner'].includes(j.cancellation.source))
+  const voluntary = cards.every(j => j.cancellation?.confirmed && (
+    ['bot', 'website', 'owner'].includes(j.cancellation.source) ||
+    (j.cancellation.source === 'prodamus' && j.providerCancellation?.actor === 'resident' &&
+      !(j.lastChargeFailure?.verified && j.lastChargeFailure.dueAt === paidUntil(j)))
+  ))
   if (price.amount === 690 && voluntary && cards.some(j => j.retentionOffer?.policy === 'monthly_500'))
     return { planId: '2611880', amount: 500, months: 1, tariffId: '1m', retention: true }
   return { planId: String(price.subscriptionId), amount: price.amount, months: 1, tariffId: '1m', retention: false }

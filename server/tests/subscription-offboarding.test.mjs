@@ -75,6 +75,17 @@ test('500 return price is available after a confirmed voluntary cancellation of 
   assert.equal(f.fresh().recovery.planId, '2611880')
   assert.equal(f.fresh().recovery.amount, 500)
 })
+test('a resident cancellation in Prodamus qualifies, but a failed renewal does not', async () => {
+  const offer = { policy: 'monthly_500', baseSubscriptionId: '2854597', amountMinor: 50000 }
+  const voluntary = fixture({ old: { status: 'cancelled', cancellation: { confirmed: true, source: 'prodamus' },
+    providerCancellation: { actor: 'resident' }, retentionOffer: offer } })
+  assert.equal((await voluntary.work(voluntary.input, true)).results[0].status, 'removed_and_sent')
+  assert.equal(voluntary.fresh().recovery.amount, 500)
+  const failed = fixture({ old: { status: 'cancelled', cancellation: { confirmed: true, source: 'automatic_nonpayment' },
+    providerCancellation: { actor: 'resident' }, retentionOffer: offer } })
+  assert.equal((await failed.work(failed.input, true)).results[0].status, 'removed_and_sent')
+  assert.equal(failed.fresh().recovery.amount, 690)
+})
 test('a missing imported phone still requires a live matching Telegram username', async () => {
   const f = fixture({ old: { phone: '' } })
   assert.equal((await f.work(f.input, true)).results[0].status, 'removed_and_sent')
