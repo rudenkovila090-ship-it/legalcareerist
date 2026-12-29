@@ -19,9 +19,10 @@ export function nextProdamusPayment(subscription, paidAt) {
   return null
 }
 
-export function chargeAttemptAt(body) {
+export function chargeAttemptAt(body, { allowEventDate = true } = {}) {
   const attemptDate = body.subscription?.payment_date ?? body.payment_date
-  return parseProdamusDate(String(attemptDate ?? '').trim() ? attemptDate : body.date)
+  if (String(attemptDate ?? '').trim()) return parseProdamusDate(attemptDate)
+  return allowEventDate ? parseProdamusDate(body.date) : NaN
 }
 
 export function chargeTimingProblem(dueAt, at, receivedAt, lastPaidAt = 0) {

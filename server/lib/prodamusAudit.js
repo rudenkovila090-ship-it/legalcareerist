@@ -21,7 +21,8 @@ export function auditProdamusLog(text, now = Date.now(), days = 5) {
     report.lastSignedReceipt = Math.max(report.lastSignedReceipt ?? received, received)
     const kind = body.payment_status === 'success' ? 'success' : sub.notification_code === 'auto_payment' ? 'failure' : null
     if (!kind || String(body.order_id || '').startsWith('TEST-')) continue
-    const at = chargeAttemptAt(body), paidAt = parseProdamusDate(body.date)
+    const at = chargeAttemptAt(body, { allowEventDate: kind === 'success' })
+    const paidAt = parseProdamusDate(body.date)
     const actual = Number.isFinite(at) && at <= received + 60_000 ? at : null
     const profile = validId(sub.profile_id) && validId(sub.id) ? `${sub.id}/${sub.profile_id}` : null
     const failure = chargeFailureDetails(body)

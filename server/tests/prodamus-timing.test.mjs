@@ -60,4 +60,9 @@ test('the audit uses signed earlier schedules, distinguishes retry timing, and d
   assert.equal(result.compared, 2)
   assert.equal(result.causes.system, 1)
   assert.equal(result.causes.funds, 1)
+  const withoutAttemptTime = { ...initial, subscription: { ...initial.subscription, payment_date: undefined } }
+  const incomplete = auditProdamusLog([entry(success), entry(withoutAttemptTime)].join('\n'), due + 86_400_000)
+  assert.equal(incomplete.failures, 1)
+  assert.equal(incomplete.withoutAttemptTime, 1)
+  assert.equal(incomplete.compared, 0)
 })
