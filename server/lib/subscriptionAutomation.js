@@ -4,7 +4,7 @@ import {paidUntil,hasAccess,accessUntil} from './subscriptionAccess.js'
 import {protectedByOtherCard} from './accessExpiry.js'
 import {PERMANENT_MEMBER_IDS} from './subscriptionAutomationPolicy.js'
 import {expiredRosterGrant} from './communityAccessPolicy.js'
-const time=v=>{const s=String(v||'');return Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s)?s.replace(' ','T')+'+03:00':s)}
+import { parseProdamusDate as time } from './prodamusTiming.js'
 export const paymentOrder=b=>String(b.order_id||'')||(b.subscription?.profile_id&&b.subscription?.payment_num?`sub:${b.subscription.id}:${b.subscription.profile_id}:${b.subscription.payment_num}`:'')
 const amount=b=>Number(b.sum??b.subscription?.cost)
 const phone=v=>String(v||'').replace(/\D/g,'').replace(/^8(?=\d{10}$)/,'7')
@@ -25,6 +25,7 @@ export function removalProblem(join,joins,records,now=Date.now()){
  if(hasAccess(join,now)||protectedByOtherCard(join,joins,now))return'active_access'
  const due=paidUntil(join)
  if(!due)return'paid_date_unknown'
+ if(join.billingTimingReview?.period===due&&join.lastChargeFailure?.dueAt!==due)return'billing_schedule_conflict'
  const voluntary=join.status==='cancelled'&&join.cancellation?.confirmed&&['bot','website','prodamus','tariff_change','tariff_schedule_review'].includes(join.cancellation.source)
  if(now<Math.max(accessUntil(join)||0,due+(voluntary?0:3*86400000)))return'grace_not_finished'
  const related=records.filter(r=>belongs(r.body,join))
@@ -99,7 +100,7 @@ export function createFailureDelivery({list,patch,send,now=Date.now}){
   running=true
   try{for(const j of list()){
    const n=j.chargeFailureDelivery;if(!n||n.done||n.retryAt>now())continue
-   if(n.period!==paidUntil(j)||Number(j.lastPaidAt)>Number(n.failedAt)||j.accessClosedFor===n.period){patch(j.token,{chargeFailureDelivery:{...n,done:true,supersededAt:now()}});continue}
+   if(n.period!==paidUntil(j)||!(n.failedAt>=n.period)||n.failedAt<=Number(j.lastPaidAt||0)||j.accessClosedFor===n.period){patch(j.token,{chargeFailureDelivery:{...n,done:true,supersededAt:now()}});continue}
    const channels={bot:!n.botDone&&Boolean(j.tgUserId),mail:!n.mailDone&&Boolean(j.email),admin:!n.adminDone,last:n.last&&!n.lastDone}
    let result={};try{result=await send(j,n,channels)}catch{}
    const fresh=list().find(c=>c.token===j.token);if(!fresh||fresh.chargeFailureDelivery?.period!==n.period)continue

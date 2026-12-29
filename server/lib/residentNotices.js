@@ -2,6 +2,7 @@
 // (lib/subscriptionMail.js). Только тексты и кнопки; отправка и отметки «уже напоминали» — в server/index.js.
 
 import { preciseMoscowTime, graceDays } from './subscriptionAccess.js'
+import { chargeFailureExplanation } from './prodamusTiming.js'
 const MSK = 'Europe/Moscow'
 const day = (ts) => new Intl.DateTimeFormat('ru-RU', { timeZone: MSK, day: 'numeric', month: 'long' }).format(new Date(ts))
 const rub = (n) => `${Math.round(n).toLocaleString('ru-RU')} ₽`
@@ -19,11 +20,11 @@ export function chargeDoneText(amount, nextPaymentAt) {
   return ['Оплата подтверждена Prodamus ✅', amount ? `Оплачено: ${rub(amount)} за подписку на сообщество.` : 'Подписка на сообщество продлена.', nextPaymentAt ? `Подписка продлена до: ${preciseMoscowTime(nextPaymentAt)}.` : 'Дата окончания требует проверки: напиши в поддержку.', nextPaymentAt ? 'Следующее автосписание ожидается в указанное время. Деньги списывает Prodamus.' : null, '', 'Спасибо, что ты с нами! 💗'].filter((l) => l !== null).join('\n')
 }
 
-export function chargeFailedText(amount, chargeAt, graceUntil) {
+export function chargeFailedText(amount, chargeAt, graceUntil, category) {
   return [
     'Привет! Не получилось списать оплату за подписку на сообщество' + (amount ? ` (${rub(amount)}, ${day(chargeAt)})` : '') + '.',
     '',
-    'Возможно, банк отклонил платёж или карта больше не действует. Проверь карту и баланс. Prodamus может повторить попытку согласно настройкам подписки.',
+    chargeFailureExplanation(category) + ' Повторные попытки идут по графику Prodamus.',
     chargeAt ? `Дополнительное время на оплату: до ${preciseMoscowTime(graceUntil ?? (Number(chargeAt) + graceDays() * 86400000))}. Доступ сохранится до этого срока. Закреплённая цена не пропадает после закрытия доступа.` : 'Дата оплаты требует проверки в поддержке; автоматически закрывать доступ по неизвестной дате нельзя.',
     '',
     'Если нужна другая карта, нажми «Оплатить с другой карты». Старая подписка перестанет продлеваться, а уже оплаченный срок сохранится. Новая оплата проходит на странице Prodamus.',

@@ -18,6 +18,8 @@ import { resolveRecoveryPayment, createRecoveryService, validRecoveryRequest } f
 import { createOffboardingService, offboardingRecipient, resolveOffboardingRecipient } from './lib/subscriptionOffboarding.js'
 import { createCardChangeOutreach } from './lib/cardChangeOutreach.js'
 import { createOwnerDeadline, OWNER_DEADLINE } from './lib/ownerDeadline.js'
+import { chargeAttemptAt, chargeFailureDetails, chargeFailureExplanation, chargeTimingProblem, nextProdamusPayment as pickNextPaymentDate, parseProdamusDate } from './lib/prodamusTiming.js'
+import { prodamusAuditText } from './lib/prodamusAudit.js'
 import { verifiedChargeFailure, verifiedProviderState, expiryBillingDecision, createPendingPaymentGuard, createExpiryBillingSync, prodamusEventId, createProdamusReplay } from './lib/subscriptionExpirySync.js'
 // Бэкенд-эндпоинт сайта «Карьерный Юрист».
 // 1. POST /api/notify — заявка с сайта → уведомление админу в Telegram.
@@ -430,28 +432,6 @@ function addMonths(timestamp, months) {
 }
 
 /**
- * Дата из вебхука Prodamus: верхний уровень приходит как
- * 2026-09-21T12:00:00+03:00, а даты внутри subscription — как
- * «2026-10-21 12:00:00» без часового пояса (по Москве) — его дописываем сами,
- * иначе время съедет на часовой пояс сервера.
- */
-function parseProdamusDate(value) {
-  if (!value) return NaN
-  const text = String(value).trim()
-  return Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(text) ? `${text.replace(' ', 'T')}+03:00` : text)
-}
-
-/**
- * Дата следующего списания, если Prodamus её прислал в блоке subscription
- * (date_next_payment) и она разумная (позже даты платежа); иначе null —
- * тогда считаем сами: дата платежа + срок тарифа.
- */
-function pickNextPaymentDate(subscription, paidAt) {
-  const ts = parseProdamusDate(subscription?.date_next_payment ?? subscription?.next_payment)
-  return !Number.isNaN(ts) && ts > paidAt ? ts : null
-}
-
-/**
  * customer_extra мы формируем сами как «Подписка ... | ФИО | @ник» (см.
  * buildSubscriptionLink) — из него можно достать ФИО и Telegram, даже если
  * человек на странице оплаты поменял телефон и почту.
@@ -488,7 +468,7 @@ function buildPaymentNotification({ kind, number, tariff, subscriptionName, amou
     telegram ? `💬 телеграм: ${telegram}` : null,
     '',
     `💰 Сумма: ${formatRub(amount)}`,
-    nextPaymentAt ? `⏭️ Следующее списание: ${formatMoscowDateTime(new Date(nextPaymentAt).toISOString()).split(',')[0]}` : null,
+    nextPaymentAt ? `⏭️ Ожидаемая дата списания: ${preciseMoscowTime(nextPaymentAt)}` : null,
     ...extra,
   ].filter((l) => l !== null)
   return lines.join('\n')
@@ -734,47 +714,53 @@ async function handleSubscriptionPayment(body, phone, receivedAt = Date.now()) {
   }
 }
 
-/**
- * Уведомление Prodamus о неудачном автосписании: subscription.type = notification, notification_code = auto_payment, error, current_attempt,
- * last_attempt (yes — попытка последняя), date_next_payment — когда будет следующая попытка. Попытки идут раз в 8 часов, до 10.
- * Первое такое уведомление по этой дате списания: человеку «не получилось списать, проверьте карту» (бот и почта), подписчику жёлтая метка 🟡,
- * админу сообщение. Последняя неудачная попытка: сообщение админу, решать ему. Повторные уведомления по той же дате молча пропускаются.
- */
+// A failed attempt can be received well after its actual timestamp.
 async function handleChargeFailure(body, receivedAt = Date.now()) {
   const sub = body.subscription
-  let join = findJoinForSubscriptionEvent(body)
-  const attempt = Number(sub.current_attempt) || Number(body.attempt) || null
-  const last = String(sub.last_attempt) === 'yes'
+  let join
+  try { join = findJoinForSubscriptionEvent(body, { allowDateMatch: false }) } catch (error) {
+    if (!['payment_identity_conflict', 'payment_contact_ambiguous'].includes(error.message)) throw error
+  }
   if (!join) {
-    console.error('[prodamus] неудачное списание: подписчик не найден в учёте, подписка', sub.id, 'профиль', sub.profile_id)
-    await sendTelegramMessage(ADMIN_CHAT_ID, `🟡 Списание не прошло, но подписчика нет в учёте: подписка Prodamus ${sub.id}, профиль ${sub.profile_id}${body.customer_phone ? `, ${body.customer_phone}` : ''}. Проверьте в Prodamus.`, undefined, quiet()).catch(() => false)
+    console.error('[prodamus] не удалось связать попытку с карточкой', sub.id, sub.profile_id)
+    await sendTelegramMessage(ADMIN_CHAT_ID, `⚠️ Не удалось связать попытку Prodamus с карточкой: план ${sub.id}, профиль ${sub.profile_id || 'не указан'}. Сверьте подписку в Prodamus.`, undefined, quiet()).catch(() => false)
     return
   }
-  const dueAt = join.nextPaymentAt
-  const suppliedDate = parseProdamusDate(body.date)
-  const failureAt = Number.isFinite(suppliedDate) ? suppliedDate : receivedAt
-  if (join.lastPaidAt && (failureAt < join.lastPaidAt || (dueAt && dueAt > failureAt + 3600000))) {
-    console.log('[prodamus] запоздавшая ошибка прошлой оплаты: текущий оплаченный период сохранён')
-    return
-  }
-  const amount = Number(sub.cost) || planAmount(join, TARIFFS)
-  const label = [join.name, join.telegram, join.phone].filter(Boolean).join(', ')
-  const reason = [sub.error, sub.error_code].filter(Boolean).join(' / ')
+  const dueAt = paidUntil(join)
+  const failureAt = chargeAttemptAt(body)
+  const problem = chargeTimingProblem(dueAt, failureAt, receivedAt, join.lastPaidAt)
   const verifiedFailure = verifiedChargeFailure(join, body, receivedAt)
-  patchJoin(join.token, { watch: 'charge', ...(verifiedFailure ? { lastChargeFailure: verifiedFailure } : {}) })
+  if (problem === 'previous_period') return
+  if (problem) {
+    const id = 'charge-timing-review:' + dueAt + ':' + problem
+    const notices = join.adminPaymentNotices || []
+    if (!notices.some(n => n.id === id)) {
+      const attempt = Number.isFinite(failureAt) ? preciseMoscowTime(failureAt) : 'не подтверждено'
+      const due = dueAt ? preciseMoscowTime(dueAt) : 'не подтверждено'
+      patchJoin(join.token, {
+        ...(verifiedFailure ? { lastChargeFailure: verifiedFailure } : {}),
+        ...(problem === 'before_schedule' ? { billingTimingReview: { period: dueAt, attemptedAt: failureAt } } : {}),
+        adminPaymentNotices: [...notices, { id, type: 'automation_review', done: false,
+          text: `⚠️ Сверка графика Prodamus: ${join.name || join.telegram || join.tgUserId}. Время попытки: ${attempt}. В учёте назначено: ${due}. Резиденту уведомление об отказе по этой попытке не отправлено.` }],
+      })
+    }
+    return
+  }
+  if (!verifiedFailure) return
+  patchJoin(join.token, { watch: 'charge', lastChargeFailure: verifiedFailure })
   join = getJoin(join.token)
-  // Provider callbacks can arrive in reverse order. A failed automatic charge
-  // must retain its grace even if "finish" arrived first and looked voluntary.
-  if (verifiedFailure && join.cancellation?.confirmed && ['prodamus', 'automatic_nonpayment'].includes(join.cancellation.source)) {
+  // Provider callbacks can arrive in reverse order.
+  if (join.cancellation?.confirmed && ['prodamus', 'automatic_nonpayment'].includes(join.cancellation.source)) {
     patchJoin(join.token, { cancellation: { ...join.cancellation, source: 'automatic_nonpayment', accessUntil: Math.max(Number(join.cancellation.accessUntil) || 0, accessUntil({ ...join, cancellation: undefined })) } })
     join = getJoin(join.token)
   }
   if (join.tgUserId) addTag(join.tgUserId, 'контроль_списания')
-  const previous=getJoin(join.token).chargeFailureDelivery
-  const notice=previous?.period===dueAt?previous:{period:dueAt,botDone:false,mailDone:false,adminDone:false,lastDone:false}
-  patchJoin(join.token,{chargeFailureDelivery:{...notice,amount,failedAt:failureAt,reason:reason||'не указана',attempt,last:notice.last||last,...(last&&!notice.last?{done:false}:{}),nextAttempt:sub.date_next_payment||null}})
+  const previous = join.chargeFailureDelivery
+  const notice = previous?.period === dueAt ? previous : { period: dueAt, botDone: false, mailDone: false, adminDone: false, lastDone: false }
+  const { attempt, category, code, eventAt, last } = verifiedFailure
+  patchJoin(join.token, { chargeFailureDelivery: { ...notice, amount: Number(sub.cost) || planAmount(join, TARIFFS), failedAt: eventAt,
+    category, code, attempt, last, ...(last && !notice.last ? { done: false } : {}) } })
   await deliverChargeFailureNotices()
-
 }
 
 const ruDateShort = (ts) => new Intl.DateTimeFormat('ru-RU', { timeZone: 'Europe/Moscow', day: '2-digit', month: '2-digit', year: 'numeric' }).format(new Date(ts))
@@ -813,7 +799,7 @@ async function sendSubscriptionMail(join, invite, { amount, paidAt } = {}) {
  * Уведомления об отключении и включении (type: action) приходят иногда без profile_id и без контактов: тогда сверяем по дате следующего
  * списания (у подписки Prodamus и у нашей карточки она одна и та же) или по дате первого платежа, и только если подходит ровно одна карточка.
  */
-function findJoinForSubscriptionEvent(body) {
+function findJoinForSubscriptionEvent(body, { allowDateMatch = true } = {}) {
   const sub = body.subscription ?? {}
   const subId = String(sub.id ?? '')
   const matchesPlan = j => {
@@ -822,8 +808,9 @@ function findJoinForSubscriptionEvent(body) {
     return !subId || !plan || String(plan) === subId
   }
   const resolve = j => {
-    if (!j || matchesPlan(j)) return j
-    const old = (j.recovery?.supersedes || []).map(getJoin).filter(c => c?.paid && matchesPlan(c))
+    const compatible = c => c?.paid && (!sub.profile_id || !c.prodamusProfileId || String(c.prodamusProfileId) === String(sub.profile_id)) && matchesPlan(c)
+    if (!j || compatible(j)) return j
+    const old = (j.recovery?.supersedes || []).map(getJoin).filter(compatible)
     return old.length === 1 ? old[0] : null
   }
   const profileId = sub.profile_id ? String(sub.profile_id) : null
@@ -833,7 +820,7 @@ function findJoinForSubscriptionEvent(body) {
     if (matched) return matched
   }
   const byContact = resolve(findPaidJoin({ profileId, tgUserId: body.tg_user_id, phone: body.customer_phone || body.phone, email: body.customer_email }))
-  if (byContact) return byContact
+  if (byContact || !allowDateMatch) return byContact
   const next = parseProdamusDate(sub.date_next_payment)
   const first = parseProdamusDate(sub.date_first_payment)
   const near = (a, b) => Boolean(a && b) && Math.abs(a - b) < 3 * 60 * 1000
@@ -4245,6 +4232,16 @@ async function handleTelegramUpdate(update) {
     return
   }
   // Удаление данных человека по его запросу и сроки хранения — только админу (помощникам-наблюдателям недоступно).
+  if (isAdmin && message.chat?.type === 'private' && /^\/billing_audit(?:@\w+)?$/i.test(text || '')) {
+    let report
+    try {
+      report = prodamusAuditText(path.join(import.meta.dirname, 'data/prodamus-webhooks.jsonl'))
+    } catch {
+      report = 'Журнал Prodamus недоступен. Проверьте файл на сервере. Сверка за пять суток не выполнена.'
+    }
+    await sendTelegramMessage(chatId, report)
+    return
+  }
   if (isAdmin && text && /^\/forget(@\w+)?(\s|$)/i.test(text)) {
     await handleForgetCommand(chatId, text.replace(/^\/forget(@\w+)?\s*/i, ''))
     return
@@ -4779,7 +4776,7 @@ const ownerPaymentOptions = createPaymentOptionsOutreach({
 })
 if(BOT_TOKEN && process.env.TEST_HOOKS!=='1')setInterval(()=>afterResponse('owner-payment-options',()=>ownerPaymentOptions.process()),30000).unref()
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:2, cardChangeOutreach:1, residentRegistry:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:newcomerGuideReady(), subscriptionRecovery: 1, subscriptionOffboarding: 3, subscriptionExpiry: 4, subscriptionAdmission: 1, billingAuditVersion: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
+app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:2, cardChangeOutreach:1, residentRegistry:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:newcomerGuideReady(), subscriptionRecovery: 1, subscriptionOffboarding: 3, subscriptionExpiry: 4, subscriptionAdmission: 1, billingAuditVersion: 2, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
 
 const subscriptionOperations = {
   telegram: async (method, body) => {
@@ -5064,7 +5061,7 @@ async function reviewAutomationProblem(join,reason){
  if(!join||['active_access','owner_protected','grace_not_finished'].includes(reason))return
  const id='automation-review:'+paidUntil(join)+':'+reason
  if((getJoin(join.token)?.adminPaymentNotices||[]).some(n=>n.id===id))return
- const messages={paid_period_unverified:'Нет исходного подтверждения оплаченного периода.',payment_journal_unreadable:'Журнал платежей недоступен или повреждён.',payment_identity_conflict:'Обнаружено противоречие в привязке оплаты.',payment_ledger_conflict:'Запись платежа отличается от исходного подтверждения.',unprocessed_payment:'Принятая оплата ещё не учтена.',payment_replay_unconfirmed:'Не удалось подтвердить учёт принятой оплаты.'}
+ const messages={paid_period_unverified:'Нет исходного подтверждения оплаченного периода.',billing_schedule_conflict:'Попытка Prodamus зафиксирована раньше даты, указанной в графике. Нужна сверка договора.',payment_journal_unreadable:'Журнал платежей недоступен или повреждён.',payment_identity_conflict:'Обнаружено противоречие в привязке оплаты.',payment_ledger_conflict:'Запись платежа отличается от исходного подтверждения.',unprocessed_payment:'Принятая оплата ещё не учтена.',payment_replay_unconfirmed:'Не удалось подтвердить учёт принятой оплаты.'}
  const current=getJoin(join.token)
  patchJoin(join.token,{automationReview:{period:paidUntil(current),reason,at:Date.now()},adminPaymentNotices:[...(current.adminPaymentNotices||[]),{id,type:'automation_review',text:`Проверка доступа: ${join.name||join.telegram||join.tgUserId}. ${messages[reason]||'Необходима сверка данных.'} Человек автоматически не исключён. Договор списаний не отключался.`,done:false}]})
 }
@@ -5347,20 +5344,33 @@ const deliverOwnerPaymentReminders=createOwnerPaymentReminderDelivery({list:list
  [[{text:'Личный кабинет',url:SITE_URL+'/cabinet/resident'}],[{text:'Поддержка',url:'https://t.me/'+SUPPORT_HANDLE.replace(/^@/,'')}]]
 )})
 setInterval(()=>afterResponse('owner-payment-reminders',deliverOwnerPaymentReminders),30000).unref()
-const deliverChargeFailureNotices=createFailureDelivery({list:listJoins,patch:patchJoin,send:async(join,n,c)=>{
- const result={}
- if(process.env.AUTO_RESIDENT_REMINDERS==='0'||process.env.CHARGE_FAILED_NOTICES==='0'){result.bot=true;result.mail=true}
- else if(c.bot||c.mail)Object.assign(result,await notifyResident({...join,tgUserId:c.bot?join.tgUserId:null,email:c.mail?join.email:null},{text:chargeFailedText(n.amount,n.period,accessUntil(join)),keyboard:CHARGE_FAILED_KEYBOARD},composeChargeFailedMail({name:join.name,amount:n.amount,chargeAt:n.period,graceUntil:accessUntil(join),...mailContext()})))
- if(c.admin)result.admin=await sendTelegramMessage(ADMIN_CHAT_ID,`Списание не прошло: ${join.name||join.telegram||join.tgUserId} · ${n.amount} ₽. Причина: ${n.reason}. Попытка ${n.attempt||'не указана'}. Доступ сохраняется до ${preciseMoscowTime(accessUntil(join))}.`,undefined,quiet()).catch(()=>false)
- if(c.last)result.last=await sendTelegramMessage(ADMIN_CHAT_ID,`Последняя попытка списания не удалась: ${join.name||join.telegram||join.tgUserId}. После оплаченного срока и отсрочки доступ будет проверен автоматически. Договор списаний бот не отключает.`,undefined,quiet()).catch(()=>false)
- return result
-}})
+const deliverChargeFailureNotices = createFailureDelivery({ list: listJoins, patch: patchJoin, send: async (join, n, channels) => {
+  const result = {}
+  const category = n.category || chargeFailureDetails({ error: n.reason, error_code: join.lastChargeFailure?.dueAt === n.period ? join.lastChargeFailure.code : '' }).category
+  const graceUntil = accessUntil(join)
+  const failedAt = Number(n.failedAt) || n.period
+  if (process.env.AUTO_RESIDENT_REMINDERS === '0' || process.env.CHARGE_FAILED_NOTICES === '0') {
+    result.bot = true
+    result.mail = true
+  } else if (channels.bot || channels.mail) {
+    Object.assign(result, await notifyResident(
+      { ...join, tgUserId: channels.bot ? join.tgUserId : null, email: channels.mail ? join.email : null },
+      { text: chargeFailedText(n.amount, failedAt, graceUntil, category), keyboard: CHARGE_FAILED_KEYBOARD },
+      composeChargeFailedMail({ name: join.name, amount: n.amount, chargeAt: failedAt, graceUntil, category, ...mailContext() }),
+    ))
+  }
+  if (channels.admin) result.admin = await sendTelegramMessage(ADMIN_CHAT_ID,
+    `Списание не прошло: ${join.name || join.telegram || join.tgUserId} · ${n.amount || 'сумма не подтверждена'} ₽. ${chargeFailureExplanation(category)}${n.code ? ` Код: ${n.code}.` : ''} Попытка ${n.attempt || 'не указана'}. В графике: ${preciseMoscowTime(n.period)}. Фактическая попытка: ${preciseMoscowTime(failedAt)}. Доступ до ${preciseMoscowTime(graceUntil)}.`, undefined, quiet()).catch(() => false)
+  if (channels.last) result.last = await sendTelegramMessage(ADMIN_CHAT_ID,
+    `Prodamus отметил последнюю попытку списания как неудачную: ${join.name || join.telegram || join.tgUserId}. ${chargeFailureExplanation(category)} После оплаченного срока и отсрочки доступ будет проверен автоматически.`, undefined, quiet()).catch(() => false)
+  return result
+} })
 setInterval(()=>afterResponse('charge-failure-delivery',deliverChargeFailureNotices),30000).unref()
 const deliverSubscriptionReminders = createSubscriptionReminders({
   list: listJoins, patch: patchJoin,
   send: async (join, channels) => notifyResident(
     { ...join, tgUserId: channels.bot ? join.tgUserId : null, email: channels.mail ? join.email : null },
-    { text: ['Напоминание о подписке', `Следующее списание: ${preciseMoscowTime(join.nextPaymentAt)}.`, `Сумма: ${planAmount(join, TARIFFS)} ₽.`, 'Напоминание запланировано за 24 часа. Проверьте баланс и карту.', `При неудаче доступ сохранится ещё ${graceDays()} суток.`, 'Отключить автопродление можно в личном кабинете.'].join('\n'), keyboard: CABINET_KEYBOARD },
+    { text: ['Напоминание о подписке', `Ожидаемое списание: ${preciseMoscowTime(join.nextPaymentAt)}.`, `Сумма: ${planAmount(join, TARIFFS)} ₽.`, 'Проверьте, что карта действует и на ней достаточно средств.', `При неудаче доступ сохранится ещё ${graceDays()} суток.`, 'Отключить автопродление можно в личном кабинете.'].join('\n'), keyboard: CABINET_KEYBOARD },
     composeChargeReminderMail({ name: join.name, days: 1, amount: planAmount(join, TARIFFS), chargeAt: join.nextPaymentAt, ...mailContext() }),
   ),
 })
@@ -5384,11 +5394,14 @@ async function sendChargeFailedNotices(now) {
   for (const j of listJoins()) {
     if (j.status !== 'active' || j.oneTime || j.lifetime || !j.nextPaymentAt || j.chargeFailureDelivery?.period===j.nextPaymentAt) continue
     const late = now - j.nextPaymentAt
+    const failure = j.lastChargeFailure
     if (late < 12 * 3600 * 1000 || late > 4 * 24 * 3600 * 1000 || j.chargeFailedNoticeFor === j.nextPaymentAt) continue
     // Уведомление о чужом платеже не доказывает неудачу списания этого человека.
-    if (!j.lastChargeFailure || j.lastChargeFailure.at < j.nextPaymentAt) continue
+    if (!failure?.verified || !failure.periodBound || failure.attemptTimeVerified === false || failure.dueAt !== j.nextPaymentAt ||
+        !(failure.eventAt >= j.nextPaymentAt && failure.eventAt <= now && failure.eventAt > Number(j.lastPaidAt || 0))) continue
     const amount = planAmount(j, TARIFFS)
-    const r = await notifyResident(j, { text: chargeFailedText(amount, j.nextPaymentAt, accessUntil(j)), keyboard: CHARGE_FAILED_KEYBOARD }, composeChargeFailedMail({ name: j.name, amount, chargeAt: j.nextPaymentAt, graceUntil: accessUntil(j), ...mailContext() }))
+    const category = failure.category || chargeFailureDetails({ error_code: failure.code, error: failure.error }).category
+    const r = await notifyResident(j, { text: chargeFailedText(amount, failure.eventAt, accessUntil(j), category), keyboard: CHARGE_FAILED_KEYBOARD }, composeChargeFailedMail({ name: j.name, amount, chargeAt: failure.eventAt, graceUntil: accessUntil(j), category, ...mailContext() }))
     patchJoin(j.token, { ...(r.bot || r.mail ? { chargeFailedNoticeFor: j.nextPaymentAt } : {}), watch: 'charge' })
     if (j.tgUserId) addTag(j.tgUserId, 'контроль_списания')
     sent += 1

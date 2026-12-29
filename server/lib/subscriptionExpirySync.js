@@ -3,13 +3,10 @@ import fs from 'node:fs'
 import { paidUntil, accessUntil } from './subscriptionAccess.js'
 import { normalizePhone } from './jsonStore.js'
 import { HmacHelper } from './hmac.js'
+import { chargeAttemptAt, chargeFailureDetails, chargeTimingProblem, parseProdamusDate as date } from './prodamusTiming.js'
 
 const HOUR = 3600000
 const hash = value => crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex')
-const date = value => {
-  const s = String(value || '').trim()
-  return Date.parse(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(s) ? s.replace(' ', 'T') + '+03:00' : s)
-}
 const id = value => /^\d+$/.test(String(value || '')) ? String(value) : null
 export const prodamusEventId = body => HmacHelper.create(body, 'subscription-event-id-v2')
 
@@ -41,28 +38,34 @@ export function createProdamusReplay({file, trustedFrom, isApplied, appliedKeys,
 
 // Called only after the webhook signature has been checked by the API.
 export function verifiedChargeFailure(join, body, now = Date.now()) {
-  const sub = body.subscription || {}, dueAt = paidUntil(join), eventAt = date(body.date)
-  if (!dueAt || (Number.isFinite(eventAt) && (eventAt < Number(join.lastPaidAt || 0) || eventAt < dueAt - HOUR))) return null
-  const code = String(sub.error_code || body.error_code || '').toLowerCase()
-  const error = [typeof sub.error === 'object' ? sub.error?.message : sub.error || body.error, code].filter(Boolean).join(' / ').slice(0, 300)
-  const key = hash([sub.id, sub.profile_id, body.date, sub.current_attempt, sub.last_attempt, sub.date_next_payment, code, error])
+  const sub = body.subscription || {}, dueAt = paidUntil(join), eventAt = chargeAttemptAt(body)
+  const timing = chargeTimingProblem(dueAt, eventAt, now, join.lastPaidAt)
+  const nextAttempt = date(sub.date_next_payment)
+  // Some older callbacks have no attempt date, but a signed future retry can
+  // still document a temporary hold. It does not prove when a charge occurred.
+  const retryOnly = timing === 'attempt_time_unverified' && !Number.isFinite(eventAt) &&
+    !String(sub.payment_date ?? body.payment_date ?? body.date ?? '').trim() && dueAt && now >= dueAt && nextAttempt >= now
+  if (timing && !retryOnly) return null
+  const { code, error, category, attempt, last } = chargeFailureDetails(body)
+  const key = hash([sub.id, sub.profile_id, eventAt || null, attempt, last, nextAttempt || null, code, error])
   const previous = join.lastChargeFailure || {}
   if ((previous.seenKeys || []).includes(key)) return null
   const current = previous.dueAt === dueAt ? previous : {}
+  const older = eventAt < current.eventAt || (eventAt === current.eventAt && attempt < current.attempt)
+  if (older && !last) return null
   const at = Number.isFinite(eventAt) ? eventAt : now
-  const nextAttempt = date(sub.date_next_payment)
-  const bound = Number.isFinite(eventAt) || (Number.isFinite(nextAttempt) && nextAttempt >= dueAt)
+  const bound = Number.isFinite(eventAt) || Boolean(retryOnly)
   // Prodamus can report a retry restriction as system_error after repeated attempts.
   // Treat it as a temporary review hold only for a signed, period-bound callback;
   // an isolated system_error must not extend access indefinitely.
-  const attempt = Number(sub.current_attempt || body.attempt) || null
   const blocked = /card[_\s-]*temporary[_\s-]*blocked/i.test(code + ' ' + error) ||
     (code === 'system_error' && attempt >= 3 && bound)
   let blockedUntil = Number(current.blockedUntil) || 0
   if (blocked && !blockedUntil) blockedUntil = at + 72 * HOUR
-  return { at: now, eventAt: at, dueAt, subscriptionId: id(sub.id), verified: true, periodBound: bound,
-    attempt, last: String(sub.last_attempt).toLowerCase() === 'yes',
-    error, code, blockedUntil, eventKey: key, seenKeys: [...(previous.seenKeys || []), key].slice(-32) }
+  const newest = older ? current : { eventAt: at, attempt, error, code, category, attemptTimeVerified: !retryOnly }
+  return { at: now, eventAt: newest.eventAt, dueAt, subscriptionId: id(sub.id), verified: true, periodBound: bound,
+    attempt: newest.attempt, last: Boolean(current.last || last), attemptTimeVerified: newest.attemptTimeVerified,
+    error: newest.error, code: newest.code, category: newest.category, blockedUntil, eventKey: key, seenKeys: [...(previous.seenKeys || []), key].slice(-32) }
 }
 
 export function verifiedProviderState(join, body, now = Date.now()) {

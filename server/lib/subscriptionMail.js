@@ -2,6 +2,7 @@
 // ссылка на кабинет резидента. Собирается здесь, а шлёт его сервер после первой оплаты (и повторно по запросу из кабинета и бота).
 
 import { preciseMoscowTime, graceDays } from './subscriptionAccess.js'
+import { chargeFailureExplanation } from './prodamusTiming.js'
 const MSK = 'Europe/Moscow'
 const date = (ts) => new Intl.DateTimeFormat('ru-RU', { timeZone: MSK, day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }).format(new Date(ts)).replace(/ г\./g, '') + ' (мск)'
 const rub = (n) => `${Math.round(n).toLocaleString('ru-RU')} ₽`
@@ -104,9 +105,8 @@ function shell({ name, siteUrl, botUsername, supportHandle, title, lines, extraH
 const CANCEL_HINT = 'Если планы изменились, отключите автопродление в личном кабинете: раздел «Сообщество» → «Отключить автопродление» (или в боте: «Личный кабинет» → «Настройки» → «Отменить подписку»). Доступ сохранится до конца оплаченного периода.'
 
 /** Напоминание о списании за days дней (1 или 2). chargeAt — момент списания. */
-export function composeChargeReminderMail({ name, days, amount, chargeAt, siteUrl, botUsername, supportHandle }) {
-  const when = days === 1 ? 'через 24 часа' : `через ${days} ${days < 5 ? 'дня' : 'дней'}`
-  const title = `Напоминаем: ${when}, ${date(chargeAt)}, произойдёт списание за подписку на сообщество «Карьерный юрист»${amount ? ` — ${rub(amount)}` : ''}.`
+export function composeChargeReminderMail({ name, amount, chargeAt, siteUrl, botUsername, supportHandle }) {
+  const title = `Ожидаемое списание за подписку на сообщество «Карьерный юрист» — ${date(chargeAt)}${amount ? `, ${rub(amount)}` : ''}.`
   const lines = ['Убедитесь, что на карте достаточно средств: тогда подписка продлится сама и доступ к сообществу сохранится.', CANCEL_HINT]
   const { text, html } = shell({ name, siteUrl, botUsername, supportHandle, title, lines })
   return { subject: `Скоро списание за подписку: ${date(chargeAt)}`, text, html }
@@ -121,13 +121,14 @@ export function composeChargeDoneMail({ name, amount, paidAt, nextPaymentAt, sit
 }
 
 /** Списание не прошло: что проверить и как не потерять доступ. */
-export function composeChargeFailedMail({ name, amount, chargeAt, graceUntil, siteUrl, botUsername, supportHandle }) {
-  const title = `Не получилось списать оплату за подписку на сообщество «Карьерный юрист»${amount ? ` (${rub(amount)})` : ''}, списание было назначено на ${date(chargeAt)}.`
+export function composeChargeFailedMail({ name, amount, chargeAt, graceUntil, category, siteUrl, botUsername, supportHandle }) {
+  const title = `Не получилось списать оплату за подписку на сообщество «Карьерный юрист»${amount ? ` (${rub(amount)})` : ''}.`
   const lines = [
-    'Возможно, банк отклонил платёж или карта больше не действует. Проверьте карту и баланс. Prodamus может повторить попытку согласно настройкам подписки.',
+    chargeAt ? `Время по учёту: ${date(chargeAt)}.` : null,
+    chargeFailureExplanation(category) + ' Повторные попытки идут по графику Prodamus.',
     chargeAt ? `Дополнительный доступ сохраняется до ${preciseMoscowTime(graceUntil ?? (Number(chargeAt) + graceDays() * 86400000))}. Прежняя цена сохраняется и после окончания доступа.` : 'Дату окончания проверит поддержка.',
     `Если нужна другая карта, откройте бота и в разделе «Моя подписка» нажмите «Оплатить с другой карты». Он покажет условия новой оплаты. Для особых тарифов обратитесь в поддержку (${supportHandle}).`,
-  ]
+  ].filter(Boolean)
   const { text, html } = shell({ name, siteUrl, botUsername, supportHandle, title, lines })
   return { subject: 'Не удалось списать оплату за подписку', text, html }
 }

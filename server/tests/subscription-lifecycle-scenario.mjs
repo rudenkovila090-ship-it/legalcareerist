@@ -56,6 +56,15 @@ export async function runLifecycle({ root, request, hook, read, check, wait, pat
   await hook('sendAutoResidentReminders')
   check('repeated scheduler tick does not repeat a delivered Telegram reminder', () => assert.equal(reminders().length, 1))
   await hook('', { clock: due + 1 })
+  await signed({ ...payment, date: new Date(due + 1).toISOString(), payment_status: 'error', subscription: { ...payment.subscription,
+    notification_code: 'auto_payment', payment_date: new Date(due - 1000).toISOString(), current_attempt: '1', error_code: 'system_error' } })
+  check('an early attempt received after the due time is sent for admin review without notifying the resident', () => {
+    const j = joins.getJoin(token)
+    assert.equal(j.billingTimingReview?.attemptedAt, due - 1000)
+    assert.equal(j.lastChargeFailure, undefined)
+    assert.equal(j.chargeFailureDelivery, undefined)
+    assert.ok(j.adminPaymentNotices.some(n => n.id === 'charge-timing-review:' + due + ':before_schedule'))
+  })
   await signed({ ...payment, date: new Date(due + 1).toISOString(), payment_status: 'error', subscription: { ...payment.subscription, notification_code: 'auto_payment', current_attempt: '1', last_attempt: 'no', error: 'Synthetic declined card' } })
   check('failed charge retains paid end, records failure and allows three days of access', () => { const j = joins.getJoin(token); assert.equal(j.nextPaymentAt, due); assert.ok(j.lastChargeFailure); assert.equal(hasAccess(j, due + 1), true); assert.equal(j.payments.length, 1) })
   await hook('', { clock: due + 3 * DAY - 1 }); await hook('processAccessExpiry')
