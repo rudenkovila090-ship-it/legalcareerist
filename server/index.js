@@ -16,6 +16,7 @@ import { prepareRetentionOffer, retentionOfferView, matchingRetentionPayment, cr
 import { retentionPlans } from './lib/subscriptionPricing.js'
 import { resolveRecoveryPayment, createRecoveryService, validRecoveryRequest } from './lib/subscriptionRecovery.js'
 import { createOffboardingService, offboardingRecipient, resolveOffboardingRecipient } from './lib/subscriptionOffboarding.js'
+import { createScheduledRenewalLink, identifyRenewalRecipient, renewalDispatch, validRenewalDispatchAuth } from './lib/scheduledRenewalLink.js'
 import { createCardChangeOutreach } from './lib/cardChangeOutreach.js'
 import { createOwnerDeadline, OWNER_DEADLINE } from './lib/ownerDeadline.js'
 import { chargeAttemptAt, chargeFailureDetails, chargeFailureExplanation, chargeTimingProblem, nextProdamusPayment as pickNextPaymentDate, parseProdamusDate } from './lib/prodamusTiming.js'
@@ -4776,7 +4777,7 @@ const ownerPaymentOptions = createPaymentOptionsOutreach({
 })
 if(BOT_TOKEN && process.env.TEST_HOOKS!=='1')setInterval(()=>afterResponse('owner-payment-options',()=>ownerPaymentOptions.process()),30000).unref()
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:2, cardChangeOutreach:1, residentRegistry:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:newcomerGuideReady(), subscriptionRecovery: 1, subscriptionOffboarding: 3, subscriptionExpiry: 4, subscriptionAdmission: 1, billingAuditVersion: 3, residentRenewalAudit: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
+app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:2, cardChangeOutreach:1, residentRegistry:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:newcomerGuideReady(), subscriptionRecovery: 1, subscriptionOffboarding: 3, subscriptionExpiry: 4, subscriptionAdmission: 1, billingAuditVersion: 3, residentRenewalAudit: 1, scheduledRenewalLink: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
 
 const subscriptionOperations = {
   telegram: async (method, body) => {
@@ -5366,6 +5367,81 @@ const deliverChargeFailureNotices = createFailureDelivery({ list: listJoins, pat
   return result
 } })
 setInterval(()=>afterResponse('charge-failure-delivery',deliverChargeFailureNotices),30000).unref()
+const scheduledRenewalStore = createJsonStore('scheduled-renewal-link.json')
+function checkScheduledRenewal() {
+  if (processingProdamus) return { status: 'busy' }
+  if (!BOT_TOKEN || !fs.existsSync(path.join(import.meta.dirname, 'data/prodamus-webhooks.jsonl'))) throw Error('preflight_unavailable')
+  return identifyRenewalRecipient(listJoins(), automationPayments(), renewalDispatch, Date.now())
+}
+async function scheduledRenewalChat(id) {
+  const response = await telegramFetch('getChat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: Number(id) }) })
+  const body = await response.json()
+  if (!response.ok || body.ok !== true) throw Error('telegram_chat_unavailable')
+  return body.result
+}
+const scheduledRenewal = createScheduledRenewalLink({
+  load: () => scheduledRenewalStore.load(),
+  save: state => scheduledRenewalStore.save(state),
+  check: checkScheduledRenewal,
+  verify: scheduledRenewalChat,
+  checkout: async (card, job) => {
+    const saved = listJoins().find(c => c.scheduledRenewalAt === job.at && String(c.tgUserId) === String(card.tgUserId))
+    const contact = { name: card.name, phone: card.phone, email: card.email, telegram: card.telegram }
+    const checkoutToken = saved?.token || createPendingJoin({ tariffId: '1m', ...contact })
+    if (!saved) patchJoin(checkoutToken, { tgUserId: String(card.tgUserId), scheduledRenewalAt: job.at,
+      checkoutQuote: { subscriptionId: job.planId, amount: job.amount, months: 1, quotedAt: Date.now() } })
+    return await createPaymentLink({ tariffId: '1m', lockedPlan: { subscriptionId: job.planId, amount: job.amount },
+      ...contact, tgUserId: card.tgUserId, checkoutToken, expiresAt: job.at + 24 * 3600_000,
+      urlSuccess: `${SITE_URL}/community/success?token=${checkoutToken}` })
+  },
+  send: async (id, url, amount) => {
+    const text = `Анастасия, здравствуйте! Если хотите продлить подписку на сообщество «Карьерный юрист», оплатить её можно по ссылке ниже. Ваш прежний тариф сохраняется — ${amount} ₽ в месяц. Условия оплаты и автопродления будут на странице Prodamus. Если вы уже оплатили, пожалуйста, не оплачивайте повторно.`
+    const response = await telegramFetch('sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ chat_id: Number(id), text, reply_markup: { inline_keyboard: [
+        [{ text: `Продлить за ${amount} ₽`, url }], [{ text: '💬 Поддержка', callback_data: 'u:support' }],
+      ] } }) })
+    const body = await response.json().catch(() => null)
+    return { messageId: response.ok && body?.ok === true && String(body.result?.chat?.id) === id ? body.result.message_id : null,
+      rejected: body?.ok === false && [400, 403, 429].includes(response.status) }
+  },
+  notify: result => {
+    if (!ADMIN_CHAT_ID) return false
+    const labels = { already_paid: 'подтверждено продление', identity_unconfirmed: 'не подтверждён получатель',
+      old_contract_unconfirmed: 'не подтверждено отключение прежнего договора', price_unconfirmed: 'не подтверждён прежний тариф',
+      period_unconfirmed: 'изменился период подписки', expired: 'истекло время запланированной отправки',
+      telegram_rejected: 'Telegram отклонил сообщение', invalid_payment_link: 'ссылка Prodamus не прошла проверку',
+      delivery_unknown: 'Telegram не подтвердил результат отправки' }
+    return sendTelegramMessage(ADMIN_CHAT_ID, result.status === 'delivered'
+      ? `✅ Анастасии отправлена ссылка Prodamus на продление за 500 ₽. Сообщение №${result.messageId}.`
+      : `Ссылка Анастасии: ${labels[result.status] || 'требуется проверка'}.`, undefined, quiet())
+  },
+})
+app.post('/api/internal/scheduled-renewal-link', async (req, res) => {
+  if (!validRenewalDispatchAuth(req.headers.authorization)) return res.sendStatus(403)
+  res.set('Cache-Control', 'no-store')
+  if (Date.now() < renewalDispatch.at) {
+    let preflight
+    try {
+      const candidate = checkScheduledRenewal()
+      preflight = candidate.status
+      if (preflight === 'eligible') {
+        const chat = await scheduledRenewalChat(candidate.id)
+        preflight = chat?.type === 'private' && String(chat.id) === candidate.id ? 'ready' : 'identity_unconfirmed'
+      }
+    } catch { preflight = 'preflight_unavailable' }
+    return res.json({ status: 'scheduled', preflight, scheduledAt: renewalDispatch.at })
+  }
+  const result = await scheduledRenewal()
+  res.json({ status: result.status, messageId: result.messageId || undefined })
+})
+if (BOT_TOKEN && process.env.TEST_HOOKS !== '1') {
+  const timer = setInterval(() => afterResponse('scheduled-renewal-link', async () => {
+    const result = await scheduledRenewal()
+    if (!['scheduled', 'busy', 'checking'].includes(result.status)) clearInterval(timer)
+  }), 5000)
+  timer.unref()
+}
 const deliverSubscriptionReminders = createSubscriptionReminders({
   list: listJoins, patch: patchJoin,
   send: async (join, channels) => notifyResident(
