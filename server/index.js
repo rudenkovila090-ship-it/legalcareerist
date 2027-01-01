@@ -16,6 +16,7 @@ import { prepareRetentionOffer, retentionOfferView, matchingRetentionPayment, cr
 import { retentionPlans } from './lib/subscriptionPricing.js'
 import { resolveRecoveryPayment, createRecoveryService, validRecoveryRequest } from './lib/subscriptionRecovery.js'
 import { createOffboardingService, offboardingRecipient, resolveOffboardingRecipient } from './lib/subscriptionOffboarding.js'
+import { createRenewalSupportReply, readRenewalSupportCase, renewalSupportTicket } from './lib/renewalSupportReply.js'
 import { createScheduledRenewalLink, identifyRenewalRecipient, renewalDispatch, validRenewalDispatchAuth } from './lib/scheduledRenewalLink.js'
 import { createCardChangeOutreach } from './lib/cardChangeOutreach.js'
 import { createOwnerDeadline, OWNER_DEADLINE } from './lib/ownerDeadline.js'
@@ -4777,7 +4778,7 @@ const ownerPaymentOptions = createPaymentOptionsOutreach({
 })
 if(BOT_TOKEN && process.env.TEST_HOOKS!=='1')setInterval(()=>afterResponse('owner-payment-options',()=>ownerPaymentOptions.process()),30000).unref()
 
-app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:2, cardChangeOutreach:1, residentRegistry:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:newcomerGuideReady(), subscriptionRecovery: 1, subscriptionOffboarding: 3, subscriptionExpiry: 4, subscriptionAdmission: 1, billingAuditVersion: 3, residentRenewalAudit: 1, scheduledRenewalLink: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
+app.get('/api/health', (_req, res) => res.json({ ok: true, tariffChange:2, cardReplacement:2, cardChangeOutreach:1, residentRegistry:1, botAccessRedirect:1, botSupportFallback:1, ownerPaymentOptions:ownerPaymentOptions.status(), ownerDeadline:1, eventGiftRoster:1, eventCommunityGifts:1, eventTicketDelivery:1, communityOnboarding:1,newcomerQuestDelayMs:NEWCOMER_DELAY_MS,newcomerQuestReady:newcomerGuideReady(), subscriptionRecovery: 1, subscriptionOffboarding: 3, subscriptionExpiry: 4, subscriptionAdmission: 1, billingAuditVersion: 3, residentRenewalAudit: 1, scheduledRenewalLink: 1, renewalSupportReply: 1, accessRescueVersion: 1, automaticAccessRemovalPaused: automationState().paused, subscriptionAutomation: 1, communityFollowup: 1, automationLastCycle:lastAutomationCycle, automaticProviderCancellation: false, autoExclude: automationState().enabled, graceDays: graceDays() }))
 
 const subscriptionOperations = {
   telegram: async (method, body) => {
@@ -5380,31 +5381,32 @@ async function scheduledRenewalChat(id) {
   if (!response.ok || body.ok !== true) throw Error('telegram_chat_unavailable')
   return body.result
 }
+async function makeOutreachRenewalCheckout(card, job) {
+  const saved = listJoins().find(c => c.scheduledRenewalAt === job.at && String(c.tgUserId) === String(card.tgUserId))
+  const contact = { name: card.name, phone: card.phone, email: card.email, telegram: card.telegram }
+  const checkoutToken = saved?.token || createPendingJoin({ tariffId: '1m', ...contact })
+  if (!saved) patchJoin(checkoutToken, { tgUserId: String(card.tgUserId), scheduledRenewalAt: job.at,
+    checkoutQuote: { subscriptionId: job.planId, amount: job.amount, months: 1, quotedAt: Date.now() } })
+  return await createPaymentLink({ tariffId: '1m', lockedPlan: { subscriptionId: job.planId, amount: job.amount },
+    ...contact, tgUserId: card.tgUserId, checkoutToken, expiresAt: job.at + 24 * 3600_000,
+    urlSuccess: `${SITE_URL}/community/success?token=${checkoutToken}` })
+}
+async function sendVerifiedRenewalMessage(id, text, keyboard) {
+  const response = await telegramFetch('sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ chat_id: Number(id), text, reply_markup: { inline_keyboard: keyboard } }) })
+  const body = await response.json().catch(() => null)
+  return { messageId: response.ok && body?.ok === true && String(body.result?.chat?.id) === id ? body.result.message_id : null,
+    rejected: body?.ok === false && [400, 403, 429].includes(response.status) }
+}
 const scheduledRenewal = createScheduledRenewalLink({
   load: () => scheduledRenewalStore.load(),
   save: state => scheduledRenewalStore.save(state),
   check: checkScheduledRenewal,
   verify: scheduledRenewalChat,
-  checkout: async (card, job) => {
-    const saved = listJoins().find(c => c.scheduledRenewalAt === job.at && String(c.tgUserId) === String(card.tgUserId))
-    const contact = { name: card.name, phone: card.phone, email: card.email, telegram: card.telegram }
-    const checkoutToken = saved?.token || createPendingJoin({ tariffId: '1m', ...contact })
-    if (!saved) patchJoin(checkoutToken, { tgUserId: String(card.tgUserId), scheduledRenewalAt: job.at,
-      checkoutQuote: { subscriptionId: job.planId, amount: job.amount, months: 1, quotedAt: Date.now() } })
-    return await createPaymentLink({ tariffId: '1m', lockedPlan: { subscriptionId: job.planId, amount: job.amount },
-      ...contact, tgUserId: card.tgUserId, checkoutToken, expiresAt: job.at + 24 * 3600_000,
-      urlSuccess: `${SITE_URL}/community/success?token=${checkoutToken}` })
-  },
-  send: async (id, url, amount) => {
-    const text = `Анастасия, здравствуйте! Если хотите продлить подписку на сообщество «Карьерный юрист», оплатить её можно по ссылке ниже. Ваш прежний тариф сохраняется — ${amount} ₽ в месяц. Условия оплаты и автопродления будут на странице Prodamus. Если вы уже оплатили, пожалуйста, не оплачивайте повторно.`
-    const response = await telegramFetch('sendMessage', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ chat_id: Number(id), text, reply_markup: { inline_keyboard: [
-        [{ text: `Продлить за ${amount} ₽`, url }], [{ text: '💬 Поддержка', callback_data: 'u:support' }],
-      ] } }) })
-    const body = await response.json().catch(() => null)
-    return { messageId: response.ok && body?.ok === true && String(body.result?.chat?.id) === id ? body.result.message_id : null,
-      rejected: body?.ok === false && [400, 403, 429].includes(response.status) }
-  },
+  checkout: makeOutreachRenewalCheckout,
+  send: (id, url, amount) => sendVerifiedRenewalMessage(id,
+    `Анастасия, здравствуйте! Если хотите продлить подписку на сообщество «Карьерный юрист», оплатить её можно по ссылке ниже. Ваш прежний тариф сохраняется — ${amount} ₽ в месяц. Условия оплаты и автопродления будут на странице Prodamus. Если вы уже оплатили, пожалуйста, не оплачивайте повторно.`,
+    [[{ text: `Продлить за ${amount} ₽`, url }], [{ text: '💬 Поддержка', callback_data: 'u:support' }]]),
   notify: result => {
     if (!ADMIN_CHAT_ID) return false
     const labels = { already_paid: 'подтверждено продление', identity_unconfirmed: 'не подтверждён получатель',
@@ -5442,6 +5444,44 @@ if (BOT_TOKEN && process.env.TEST_HOOKS !== '1') {
   }), 5000)
   timer.unref()
 }
+const renewalSupportStore = createJsonStore('renewal-support-reply.json')
+const sendNewYearRenewalReply = createRenewalSupportReply({
+  load: () => renewalSupportStore.load(),
+  save: state => renewalSupportStore.save(state),
+  check: () => {
+    if (processingProdamus) return { status: 'busy' }
+    if (!BOT_TOKEN) throw Error('bot_unavailable')
+    const journal = fs.readFileSync(path.join(import.meta.dirname, 'data/prodamus-webhooks.jsonl'), 'utf8')
+    return readRenewalSupportCase({ cards: listJoins(), payments: automationPayments(), journal })
+  },
+  verifyChat: scheduledRenewalChat,
+  checkout: makeOutreachRenewalCheckout,
+  send: (id, { mode, url, retryAt, amount }) => {
+    const greetings = 'Екатерина, здравствуйте! С Новым годом! 🎄 Желаем вам интересных дел, хороших коллег и радости от работы. Спасибо, что вы с нами!'
+    const lines = {
+      payment_link: `Подписку на «Карьерный юрист» можно продлить за ${amount} ₽ в месяц. Нажмите кнопку ниже: она откроет страницу оплаты Prodamus. Если вы уже оплатили, повторять платёж не нужно.`,
+      already_paid: 'Нашли вашу оплату. Повторно платить не нужно. Статус подписки можно посмотреть в личном кабинете бота.',
+      confirm_in_bot: `Продлить подписку можно по прежнему тарифу. Нажмите кнопку ниже. Бот проверит прежний договор и, если потребуется, остановит его автопродление перед открытием страницы оплаты.`,
+      review_in_bot: retryAt
+        ? `Prodamus назначил повторную попытку на ${preciseMoscowTime(retryAt)}. Пока она ожидается, повторно платить по новой ссылке не нужно. Проверить статус можно в боте.`
+        : 'Проверим условия продления вашей подписки. Откройте раздел «Моя подписка» или напишите нам в поддержку, если оплатить всё ещё не получается.',
+    }
+    const primary = mode === 'payment_link' ? { text: `💳 Продлить за ${amount} ₽`, url } :
+      mode === 'confirm_in_bot' ? { text: '💳 Проверить и перейти к оплате', callback_data: 'r:renew' } :
+      { text: 'Моя подписка', callback_data: 'r:sub' }
+    return sendVerifiedRenewalMessage(id, greetings+'\n\n'+lines[mode], [[primary], [{ text: '💬 Поддержка', callback_data: 'u:support' }]])
+  },
+})
+app.post('/api/internal/renewal-support-reply', async (req, res) => {
+  if (!validRenewalDispatchAuth(req.headers.authorization, renewalSupportTicket)) return res.sendStatus(403)
+  res.set('Cache-Control', 'no-store')
+  if (!['preview', 'send'].includes(req.body?.action)) return res.status(400).json({ status: 'invalid_action' })
+  try {
+    return res.json(await sendNewYearRenewalReply({ preview: req.body.action === 'preview' }))
+  } catch {
+    return res.status(503).json({ status: 'preflight_unavailable' })
+  }
+})
 const deliverSubscriptionReminders = createSubscriptionReminders({
   list: listJoins, patch: patchJoin,
   send: async (join, channels) => notifyResident(

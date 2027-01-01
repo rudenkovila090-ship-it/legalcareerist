@@ -25,11 +25,16 @@ export function validRenewalDispatchAuth(header, job = renewalDispatch) {
   return Boolean(match && timingSafeEqual(Buffer.from(digest(match[1])), Buffer.from(job.authorizer)))
 }
 
-export function identifyRenewalRecipient(cards, records, job, now) {
+export function renewalRecipientCard(cards, job) {
   const candidates = cards.filter(card => commercial(card) && card.tgUserId && card.prodamusProfileId && card.phone &&
     digest([card.tgUserId, card.prodamusProfileId, normalizePhone(card.phone)].join(':')) === job.recipient)
-  if (candidates.length !== 1) return { status: 'identity_unconfirmed' }
-  const card = candidates[0], id = text(card.tgUserId), profile = text(card.prodamusProfileId), phone = normalizePhone(card.phone)
+  return candidates.length === 1 ? candidates[0] : null
+}
+
+export function identifyRenewalRecipient(cards, records, job, now) {
+  const card = renewalRecipientCard(cards, job)
+  if (!card) return { status: 'identity_unconfirmed' }
+  const id = text(card.tgUserId), profile = text(card.prodamusProfileId), phone = normalizePhone(card.phone)
   const owned = cards.filter(c => text(c.tgUserId) === id || (profile && text(c.prodamusProfileId) === profile))
   if (owned.some(c => c.tgUserId && text(c.tgUserId) !== id)) return { status: 'identity_unconfirmed' }
   const lastPaid = Number(card.lastPaidAt)
